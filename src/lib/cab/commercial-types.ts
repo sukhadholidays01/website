@@ -19,6 +19,7 @@ export type AdvanceRevision = {
 };
 export type PaymentContext = { quoteVersion: string; advanceId?: string; advanceRevision?: number; quotationAmount: number };
 export type CommercialState = {
+  staffIntake?: { source: import("./staff-enquiry").IntakeSource; actor: OperationsActor; createdAt: string; whatsAppEnquiryId?: string };
   quotations: QuotationRevision[]; advances: AdvanceRevision[];
   assignments: { at: string; actor: OperationsActor; reason: string; previous?: CabBooking["assignment"]; current: CabBooking["assignment"] }[];
   notes: { at: string; actor: OperationsActor; text: string; customerVisible: boolean }[];

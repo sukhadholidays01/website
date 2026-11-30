@@ -1,3 +1,6 @@
-﻿import {AdminRecordDetail} from '@/components/admin/AdminModule';
-export default async function Page({params}:{params:Promise<{id:string}>}){const {id}=await params;return <AdminRecordDetail module="cabs" id={id}/>;}
+import { redirect } from "next/navigation";
 
+// Match the existing /admin/cabs alias without treating demo IDs as real records.
+export default function Page() {
+  redirect("/admin/cab-operations");
+}

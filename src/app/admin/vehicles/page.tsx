@@ -1,3 +1,5 @@
-﻿import {AdminModule} from '@/components/admin/AdminModule';
-export default function Page(){return <AdminModule module="vehicles"/>;}
+import { redirect } from "next/navigation";
 
+export default function Page() {
+  redirect("/admin/cab-operations?view=vehicles");
+}

@@ -1,15 +1,25 @@
 import "server-only";
-import {queryBookings,operationalBooking,operationsOverview,operationsBootstrap} from "./operations-query";
+import {queryBookings,operationalBooking,operationsOverview,operationsBootstrap,queryInboxEnquiries} from "./operations-query";
 import { z } from "zod";
 import { cabOperationsActor, requireCabPermission, limitRequest, privateJson, readBody, CabError } from "./security";
 import { changeCabState, readCabState } from "./store";
-import { getBooking } from "./service";
+import { getBooking, createStaffCabEnquiry, convertWhatsAppEnquiry } from "./service";
 import { configureAdvance, advanceSummary, commercialState, openPayment, advancePolicySchema } from "./commercial";
 import { queueCabEmail, queueOperationalReminders, processCabEmails } from "./notifications";
 import { auditCab } from "./tracking";
 import { guestReadAccess } from "./guest-api";
 export async function handleCommercialApi(request:Request,parts:string[]):Promise<Response|null>{
   const route=parts.join("/"),method=request.method;
+  if(parts.length===4&&parts[0]==="admin"&&parts[1]==="operations-enquiries"&&parts[3]==="convert"&&method==="POST"){
+    const actor=await cabOperationsActor("dispatch");
+    await limitRequest(request,"whatsapp-conversion",20);
+    return privateJson(await convertWhatsAppEnquiry(parts[2],await readBody(request),actor));
+  }
+  if(route==="admin/staff-enquiries"&&method==="POST"){
+    const actor=await cabOperationsActor("dispatch");
+    await limitRequest(request,"staff-enquiries",20);
+    return privateJson(await createStaffCabEnquiry(await readBody(request),actor));
+  }
   if(route==="admin/operations-reminders"&&method==="POST"){const actor=await cabOperationsActor("dispatch");await limitRequest(request,"operations-reminders",3);const {hours}=z.object({hours:z.number().int().min(1).max(168)}).parse(await readBody(request));const considered=await changeCabState(s=>{const count=queueOperationalReminders(s,hours);auditCab(s,actor.role,"Queued reminders by "+actor.userId,"operations-reminders");return count;});return privateJson({considered,message:"Eligible events queued or already present. Delivery follows the existing outbox policy."});}
   if(route==="admin/bootstrap"&&method==="GET")return privateJson(await operationsBootstrap(await requireCabPermission("read")));
   if(route==="admin/quotation-preview"&&method==="POST"){
@@ -20,6 +30,7 @@ export async function handleCommercialApi(request:Request,parts:string[]):Promis
     return privateJson({amount,lines});
   }
   if(route==="admin/operations-overview"&&method==="GET"){const role=await requireCabPermission("read");return privateJson({...await operationsOverview(),role});}
+  if(route==="admin/operations-enquiries"&&method==="GET"){await requireCabPermission("read");return privateJson(await queryInboxEnquiries(new URL(request.url).searchParams));}
   if(parts[0]==="admin"&&parts[1]==="operations-bookings"&&method==="GET"){await requireCabPermission("read");return privateJson(parts[2]?{booking:await operationalBooking(parts[2])}:await queryBookings(new URL(request.url).searchParams));}
   if(route==="admin/advance-policy"){
     const actor=await cabOperationsActor("settings");

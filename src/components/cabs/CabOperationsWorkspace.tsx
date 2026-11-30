@@ -244,7 +244,7 @@ export function CabOperations({ embedded = false, view = "dashboard" }: { embedd
                 [
                   ["dashboard", "Dashboard"],
                   ["automation", "Automation"],
-                  ["bookings", "Bookings"],
+                  ["bookings", "Lead inbox"],
                   ["payments", "Payments"],
                   ["tracking", "Tracking"],
                   ["routes", "Routes & fares"],

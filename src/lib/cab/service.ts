@@ -3,6 +3,8 @@ import { assertQuoteValid, commercialState, assertAdvanceCollection } from "./co
 import type { OperationsActor } from "./commercial-types";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { staffEnquirySchema, whatsAppConversionSchema, type IntakeSource } from "./staff-enquiry";
+import { queryInboxEnquiries, operationalBooking } from "./operations-query";
 import { guestGrantAllows } from "./guest-context";
 import { consentInput, validatePolicyAcceptance } from "./guest-policies";
 import { readGuestPolicy, detectNight } from "./guest-policy";
@@ -245,24 +247,49 @@ export async function searchCabJourney(input: unknown) {
   return prepareJourney(body.journey);
 }
 export async function createCabBooking(input: unknown) {
+  return createBookingRequest(input);
+}
+export async function createStaffCabEnquiry(input: unknown, actor: OperationsActor) {
+  if (!["OWNER", "DISPATCHER"].includes(actor.role) || !actor.userId) throw new CabError("Your operations role does not permit this action.", 403);
+  const parsed = staffEnquirySchema.parse(input);
+  const booking = await createBookingRequest({ ...parsed, accessToken: randomBytes(32).toString("hex") }, { actor, source: parsed.source, internalNote: parsed.internalNote });
+  return { id: booking.id, status: booking.status };
+}
+export async function convertWhatsAppEnquiry(enquiryId: string, input: unknown, actor: OperationsActor) {
+  if (!["OWNER", "DISPATCHER"].includes(actor.role) || !actor.userId) throw new CabError("Your operations role does not permit this action.", 403);
+  const id = z.uuid().parse(enquiryId);
+  const enquiry = (await queryInboxEnquiries(new URLSearchParams({ id }))).items[0];
+  if (!enquiry) throw new CabError("WhatsApp enquiry not found.", 404);
+  if (enquiry.bookingId) { const booking = await operationalBooking(String(enquiry.bookingId)); return { id: booking.id, status: booking.status }; }
+  const parsed = whatsAppConversionSchema.parse(input);
+  const booking = await createBookingRequest({ ...parsed, accessToken: randomBytes(32).toString("hex") }, { actor, source: "WHATSAPP", internalNote: parsed.internalNote, whatsAppEnquiryId: id });
+  return { id: booking.id, status: booking.status };
+}
+async function createBookingRequest(input: unknown, staff?: { actor: OperationsActor; source: IntakeSource; internalNote: string; whatsAppEnquiryId?: string }) {
   const parsed = z
     .object({
       journey: journeySchema,
-      customer: customerSchema,
+      customer: staff ? staffEnquirySchema.shape.customer : customerSchema,
       requestKey: z.string().uuid(),
       accessToken: z.string().regex(/^[a-f0-9]{64}$/),
-      consent: z.literal(true),
+      // Staff intake does not claim that the customer accepted website policies.
+      consent: staff ? z.undefined().optional() : z.literal(true),
       consents: consentInput.optional(),
     })
     .parse(input);
   const requestHash = hash(
-    JSON.stringify({ journey: parsed.journey, customer: parsed.customer }),
+    JSON.stringify({ journey: parsed.journey, customer: parsed.customer, ...(staff ? { staff } : {}) }),
   );
+  const authorizeRetry = (booking: CabBooking) => {
+    if (staff) {
+      if (booking.commercial?.staffIntake?.actor.userId !== staff.actor.userId) throw new CabError("Request key belongs to another request.", 409);
+    } else authorizeBooking(booking, parsed.accessToken);
+  };
   const existing = (await readCabState()).bookings.find(
     (b) => b.requestKey === parsed.requestKey,
   );
   if (existing) {
-    authorizeBooking(existing, parsed.accessToken);
+    authorizeRetry(existing);
     if (existing.requestHash !== requestHash)
       throw new CabError(
         "This request key belongs to different trip details. Start a new request.",
@@ -289,26 +316,32 @@ export async function createCabBooking(input: unknown) {
     route,
     fare,
     status: "REQUESTED",
+    ...(staff ? { commercial: { quotations: [], advances: [], assignments: [], notes: staff.internalNote ? [{ at: now, actor: staff.actor, text: staff.internalNote, customerVisible: false }] : [], staffIntake: { source: staff.source, actor: staff.actor, createdAt: now, ...(staff.whatsAppEnquiryId ? { whatsAppEnquiryId: staff.whatsAppEnquiryId } : {}) } } } : {}),
     ...(policyAcceptances ? {policyAcceptances, documentPolicy:detectNight(journey.departure,await readGuestPolicy())} : {}),
     customer: parsed.customer,
     payments: [],
     history: [
       {
         at: now,
-        actor: "customer",
+        actor: staff ? "operations" : "customer",
         message:
-          "Booking request submitted. Availability and final quote pending.",
+          staff ? "Staff enquiry submitted. Availability and final quote pending." : "Booking request submitted. Availability and final quote pending.",
         statusTo: "REQUESTED",
       },
     ],
     development: cabStorageMode() !== "mysql",
   };
   return changeCabState((state) => {
+    if (staff?.whatsAppEnquiryId) {
+      const enquiry = state.whatsAppEnquiries?.[staff.whatsAppEnquiryId];
+      if (!enquiry) throw new CabError("WhatsApp enquiry not found.", 404);
+      if (enquiry.bookingId) return publicBooking(getBooking(state, enquiry.bookingId));
+    }
     const duplicate = state.bookings.find(
       (b) => b.requestKey === parsed.requestKey,
     );
     if (duplicate) {
-      authorizeBooking(duplicate, parsed.accessToken);
+      authorizeRetry(duplicate);
       if (duplicate.requestHash !== requestHash)
         throw new CabError("Request details changed.", 409);
       return publicBooking(duplicate);
@@ -316,8 +349,10 @@ export async function createCabBooking(input: unknown) {
     // A preview is never customer acceptance. Operations must issue a final quote.
     if (state.bookings.some((b) => b.id === record.id))
       throw new CabError("Reference conflict. Retry the request.", 409);
+    if (staff?.whatsAppEnquiryId) state.whatsAppEnquiries![staff.whatsAppEnquiryId].bookingId = record.id;
     state.bookings.unshift(record);
-    queueCabEmail(state, record, "request");
+    if (staff) auditCab(state, staff.actor.role, staff.whatsAppEnquiryId ? "WA " + staff.whatsAppEnquiryId + " " + staff.actor.userId : "Created " + staff.source + " enquiry by " + staff.actor.userId, record.id);
+    if (record.customer.email) queueCabEmail(state, record, "request");
     if (record.policyAcceptances) queueCabEmail(state, record, "initial-access-link");
     queueCabEmail(state, record, "admin-request");
     return publicBooking(record);

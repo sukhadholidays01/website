@@ -51,6 +51,7 @@ export function BookingOperations({
           {b.journey.origin.label} → {b.journey.destination.label}
         </h2>
         <p>{b.id}</p>
+        <p>Requested {new Date(b.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
       </div>
       <div className="cb-actions"><button type="button" className="cb-btn" disabled={busy} onClick={async () => { try { await cabApi("admin/resend-email/" + b.id, { method: "POST", body: {} }); setNotice("Email queued under the configured sending policy."); } catch(e) { setNotice((e as Error).message); } }}>Resend booking email</button>{["ASSIGNED", "IN_PROGRESS"].includes(b.status) && <button type="button" className="cb-btn" disabled={busy} onClick={async () => { try { const access = await cabApi<{ token: string }>("admin/driver-access/" + b.id, { method: "POST", body: {} }); setDriverLink(location.origin + "/cabs/driver#access=" + access.token); setNotice("Private driver link issued. Share only with the assigned driver. Issuing again revokes earlier links."); } catch(e) { setNotice((e as Error).message); } }}>Issue driver GPS access</button>}</div>
       {notice && <p role="status" className="cb-callout">{notice}</p>}{driverLink && <label>Private assigned-driver link<input readOnly value={driverLink} onFocus={e => e.currentTarget.select()}/></label>}
@@ -63,7 +64,7 @@ export function BookingOperations({
             <br />
             <a href={"tel:" + b.customer.phone}>{b.customer.phone}</a>
             <br />
-            {b.customer.email}
+            {b.customer.email || "Email not provided"}
           </dd>
         </div>
         <div>
@@ -84,11 +85,15 @@ export function BookingOperations({
         </div>
         <div>
           <dt>Exact pickup</dt>
-          <dd>{b.journey.pickupAddress}</dd>
+          <dd>{b.journey.pickupAddress || "Not provided; use the selected pickup location"}</dd>
         </div>
         <div>
           <dt>Exact drop</dt>
-          <dd>{b.journey.dropAddress}</dd>
+          <dd>{b.journey.dropAddress || "Not provided; use the selected destination"}</dd>
+        </div>
+        <div>
+          <dt>Luggage / journey details</dt>
+          <dd>{b.journey.luggage || "Luggage not specified"}<br/>{b.journey.returnAt ? `Return / end: ${b.journey.returnAt.replace("T", " ")} IST` : "No return date provided"}{b.journey.durationHours && <><br/>{b.journey.durationHours} hours</>}</dd>
         </div>
         <div>
           <dt>Flight / requirements</dt>

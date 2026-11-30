@@ -1,3 +1,6 @@
-﻿import {AdminRecordDetail} from '@/components/admin/AdminModule';
-export default async function Page({params}:{params:Promise<{id:string}>}){const {id}=await params;return <AdminRecordDetail module="payments" id={id}/>;}
+import { redirect } from "next/navigation";
 
+// Legacy demo IDs have no guaranteed MySQL equivalent. Open the real section.
+export default function Page() {
+  redirect("/admin/cab-operations?view=payments");
+}

@@ -145,6 +145,7 @@ export type PublicCabBooking = Omit<
   "accessHash" | "requestKey" | "requestHash" | "customerId" | "policyAcceptances" | "documentPolicy" | "commercial"
 >;
 export interface CabState {
+  whatsAppEnquiries?: Record<string, { bookingId: string | null }>;
   driverSessions?: Record<string, { bookingId: string; driverId: string; expiresAt: string; revoked: boolean }>;
   locations?: Record<string, { driverId: string; lat: number; lon: number; accuracy: number; at: string }>;
   audit?: { id: string; role: string; action: string; entityId: string; at: string }[];

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { persistConsents } from "./guest-repository";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+import type { PoolConnection, RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { getDatabasePool } from "@/lib/db";
 import type {
   CabOperationsData,
@@ -311,10 +311,19 @@ async function loadState(connection: PoolConnection): Promise<CabState> {
   const audit = auditRows.map(r => ({ id: String(r.event_id), role: String(r.actor_role), action: String(r.action), entityId: String(r.entity_id), at: iso(r.created_at) }));
   const [refundRows] = await connection.query<DbRow[]>("SELECT request_id, payment_attempt_id, provider_refund_id, status, amount_paise, reason, created_at FROM cab_refund_requests");
   const refunds = refundRows.map(r => ({ id: String(r.request_id), attemptId: String(r.payment_attempt_id), ...(r.provider_refund_id ? { providerId: String(r.provider_refund_id) } : {}), status: String(r.status), amountPaise: Number(r.amount_paise), reason: String(r.reason), at: iso(r.created_at) }));
-  return { config, bookings, limits, sessions, operations, driverSessions, locations, audit, refunds };
+  const [enquiries] = await connection.query<DbRow[]>("SELECT enquiry_id,booking_id FROM cab_enquiries WHERE enquiry_type='whatsapp'");
+  const whatsAppEnquiries = Object.fromEntries(enquiries.map(r => [String(r.enquiry_id), { bookingId: r.booking_id ? String(r.booking_id) : null }]));
+  return { config, bookings, limits, sessions, operations, driverSessions, locations, audit, refunds, whatsAppEnquiries };
 }
 
 async function persistExtensions(connection: PoolConnection, state: CabState, previous: CabState) {
+  // Bookings are persisted first. This link commits (or rolls back) with the booking and audit.
+  for (const [id, enquiry] of Object.entries(state.whatsAppEnquiries || {})) {
+    if (!enquiry.bookingId || enquiry.bookingId === previous.whatsAppEnquiries?.[id]?.bookingId) continue;
+    if (previous.whatsAppEnquiries?.[id]?.bookingId) throw new Error("WhatsApp enquiry is already linked");
+    const [linked] = await connection.execute<ResultSetHeader>("UPDATE cab_enquiries SET booking_id=?,updated_at=UTC_TIMESTAMP(3) WHERE enquiry_id=? AND enquiry_type='whatsapp' AND booking_id IS NULL", [enquiry.bookingId, id]);
+    if (linked.affectedRows !== 1) throw new Error("WhatsApp enquiry link changed; conversion rolled back");
+  }
   for (const [key, s] of Object.entries(state.driverSessions || {})) {
     if (JSON.stringify(s) === JSON.stringify(previous.driverSessions?.[key])) continue;
     await connection.execute("INSERT INTO cab_driver_sessions (session_hash, booking_id, driver_id, expires_at, revoked) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE revoked=VALUES(revoked)", [key, s.bookingId, s.driverId, dbDate(s.expiresAt), s.revoked]);
@@ -493,6 +502,19 @@ async function persistBookings(
   state: CabState,
 ): Promise<void> {
   for (const booking of state.bookings) {
+    // Matching is serialized by cab_state_lock with all other cab/WhatsApp writers.
+    // Never overwrite an existing contact merely because a phone number matches.
+    if (booking.commercial?.staffIntake) {
+      const [saved] = await connection.execute<DbRow[]>("SELECT booking_id FROM bookings WHERE booking_id=?", [booking.id]);
+      if (!saved.length) {
+        const [matches] = await connection.execute<DbRow[]>("SELECT customer_id,full_name,phone,email FROM customers WHERE phone IN (?,?) ORDER BY customer_id LIMIT 2", [booking.customer.phone, booking.customer.phone.slice(1)]);
+        const contact = matches.length === 1 ? matches[0] : undefined;
+        if (contact && String(contact.full_name).trim().toLowerCase() === booking.customer.name.toLowerCase() && (!booking.customer.email || String(contact.email).toLowerCase() === booking.customer.email.toLowerCase())) {
+          booking.customerId = String(contact.customer_id);
+          booking.customer = { ...booking.customer, name: String(contact.full_name), phone: String(contact.phone), email: String(contact.email) };
+        }
+      }
+    }
     const customerId = booking.customerId || randomUUID();
     booking.customerId = customerId;
     await connection.execute(
@@ -600,12 +622,12 @@ async function persistBookings(
       );
     }
 
-    if (!booking.route || booking.fare.total === null) {
+    if ((!booking.route || booking.fare.total === null) && !booking.commercial?.staffIntake?.whatsAppEnquiryId) {
       await connection.execute(
         `INSERT INTO cab_enquiries
           (enquiry_id, customer_id, booking_id, enquiry_type, enquiry_status, payload, created_at, updated_at)
          VALUES (?, ?, ?, 'cab_quote', 'requested', ?, ?, ?)
-         ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)`,
+         ON DUPLICATE KEY UPDATE payload = IF(enquiry_type='cab_quote',VALUES(payload),payload), updated_at = IF(enquiry_type='cab_quote',VALUES(updated_at),updated_at)`,
         [
           randomUUID(),
           customerId,
