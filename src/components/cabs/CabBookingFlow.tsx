@@ -42,15 +42,17 @@ const CabMap = dynamic(() => import("./CabMap").then((m) => m.CabMap), {
     <div className="cb-map cb-map-loading">Loading route map…</div>
   ),
 });
-const initial: CabJourney = {
+type JourneyDraft = Omit<CabJourney, "vehicle"> & { vehicle: CabJourney["vehicle"] | "" };
+const emptyPlace = () => ({ id: "", label: "", city: "", lat: 0, lon: 0 });
+const initial: JourneyDraft = {
   tripType: "one-way",
   airportDirection: "pickup",
-  origin: cabPlaces[0],
-  destination: cabPlaces[1],
+  origin: emptyPlace(),
+  destination: emptyPlace(),
   departure: "",
   returnAt: "",
   passengers: 2,
-  vehicle: "sedan",
+  vehicle: "",
   pickupAddress: "",
   dropAddress: "",
   flightNumber: "",
@@ -117,7 +119,7 @@ export function FareDetails({ fare }: { fare: CabFare }) {
 export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={}) {
   const router = useRouter();
   const { notify } = useToast();
-  const [journey, setJourney] = useState<CabJourney>(()=>{
+  const [journey, setJourney] = useState<JourneyDraft>(()=>{
     const place=(value:string)=>cabPlaces.find(p=>p.label.toLowerCase()===value?.toLowerCase()||p.city.toLowerCase()===value?.toLowerCase());
     const date=(value:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value||'')?value:'';
     const passengers=Number(prefill.travellers);
@@ -131,8 +133,10 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
   const [searchResult, setSearchResult] = useState<Quote>();
   const [catalogue, setCatalogue] = useState<CabCatalogue>();
   const [catalogueError, setCatalogueError] = useState("");
+  const [today, setToday] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   useEffect(() => {
+    const dateTimer = setTimeout(() => setToday(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())), 0);
     const abort = new AbortController();
     void cabApi<CabCatalogue>("catalogue", { signal: abort.signal })
       .then((data) => {
@@ -143,17 +147,16 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
             : {
                 ...j,
                 tripType: data.enabledTripTypes[0],
-                origin:
-                  data.enabledTripTypes[0] === "airport"
-                    ? cabPlaces.find((p) => p.id === "ayodhya-airport")!
-                    : cabPlaces[0],
+                origin: emptyPlace(),
+                destination: emptyPlace(),
+                ...(data.enabledTripTypes[0] === "multi-day" ? { itinerary: { stops: [], requirements: "" } } : {}),
               },
         );
       })
       .catch((e) => {
         if (!abort.signal.aborted) setCatalogueError(e.message);
       });
-    return () => abort.abort();
+    return () => { clearTimeout(dateTimer); abort.abort(); };
   }, []);
   const [customer, setCustomer] = useState({
     name: "",
@@ -178,7 +181,7 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
     window.scrollTo({ top: 0, behavior: "instant" });
     setTimeout(() => heading.current?.focus(), 0);
   };
-  const change = (patch: Partial<CabJourney>) => {
+  const change = (patch: Partial<JourneyDraft>) => {
     journeyRevision.current++;
     previewRequest.current = undefined;
     setJourney((j) => ({
@@ -193,16 +196,19 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
     setError("");
   };
   function trip(type: CabTripType) {
-    const airport = cabPlaces.find((p) => p.id === "ayodhya-airport")!;
     change({
       tripType: type,
-      origin: type === "airport" ? airport : cabPlaces[0],
-      destination: cabPlaces[1],
+      origin: type === "airport" || type === "local" || journey.origin.airport ? emptyPlace() : journey.origin,
+      destination: type === "airport" || type === "local" || journey.destination.airport ? emptyPlace() : journey.destination,
       airportDirection: "pickup",
       pickupAddress: "",
       dropAddress: "",
       returnAt: "",
-      itinerary: type === "multi-day" ? {stops:[{place:cabPlaces[2],overnight:false,notes:""}],requirements:""} : undefined,
+      routeId: "",
+      packageId: "",
+      durationHours: undefined,
+      flightNumber: "",
+      itinerary: type === "multi-day" ? {stops:[],requirements:""} : undefined,
     });
   }
   async function getQuote() {
@@ -229,29 +235,33 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
     setBusy(true);
     setError("");
     setFieldErrors({});
-    const compatible =
-      catalogue?.vehicles.find(
-        (v) =>
-          v.category === journey.vehicle && v.seats >= journey.passengers,
-      )?.category ||
-      catalogue?.vehicles.find((v) => v.seats >= journey.passengers)
-        ?.category ||
-      journey.vehicle;
-    const parsed = journeySchema.safeParse({ ...journey, vehicle: compatible });
+    if (!catalogue?.vehicles.some(v => v.category === journey.vehicle && v.seats >= journey.passengers)) {
+      setFieldErrors({ vehicle: "Choose an available vehicle category with enough seats for your group." });
+      setBusy(false);
+      return;
+    }
+    if (journey.tripType === "local" && (!journey.routeId || !journey.packageId)) {
+      setFieldErrors({ packageId: "Choose a configured hourly route and package." });
+      setBusy(false);
+      return;
+    }
+    const parsed = journeySchema.safeParse(journey);
     if (!parsed.success) {
       const errors: Record<string, string> = {};
-      for (const issue of parsed.error.issues)
-        errors[String(issue.path[0])] = issue.message;
+      for (const issue of parsed.error.issues) {
+        const field = String(issue.path[0]);
+        errors[field] = field === "origin" ? "Choose a pickup location from the suggestions." : field === "destination" ? "Choose a drop location from the suggestions." : field === "itinerary" ? "Choose a location for each added stop, or remove unused stops." : issue.message;
+      }
       setFieldErrors(errors);
       setError(parsed.error.issues[0].message);
       setBusy(false);
       return;
     }
     try {
-      const searchInput = JSON.stringify({ journey: { ...journey, vehicle: compatible } });
+      const searchInput = JSON.stringify({ journey: parsed.data });
       const result = previewRequest.current?.input === searchInput && previewRequest.current.until > Date.now() ? previewRequest.current.result : await cabApi<Quote>("search", {
         method: "POST",
-        body: { journey: { ...journey, vehicle: compatible } },
+        body: { journey: parsed.data },
       });
       if (revision !== journeyRevision.current) return;
       previewRequest.current = { input: JSON.stringify({ journey: result.journey }), result, until: Date.now() + 30000 };
@@ -312,15 +322,24 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
   const availableOptions = searchResult?.options || [];
   const activeRoute = catalogue?.routes.find((r) => r.id === journey.routeId);
   const visualRoute = quote?.previewRoute || searchResult?.previewRoute || quote?.route || searchResult?.route;
-  const packages = activeRoute?.fares[journey.vehicle]?.hourlyPackages || [];
+  const packages = journey.vehicle ? activeRoute?.fares[journey.vehicle]?.hourlyPackages || [] : [];
+  const hasLocations = Boolean(journey.origin.id && journey.destination.id);
+  const categoryOptions = [...(catalogue?.vehicles || []).reduce((options, vehicle) => {
+    if (vehicle.seats >= journey.passengers && (!activeRoute || activeRoute.categories.includes(vehicle.category)) && vehicle.seats > (options.get(vehicle.category)?.seats || 0)) options.set(vehicle.category, vehicle);
+    return options;
+  }, new Map<CabJourney["vehicle"], CabCatalogue["vehicles"][number]>()).values()];
+  const updateDateTime = (field: "departure" | "returnAt", part: "date" | "time", value: string) => {
+    const [date = "", time = ""] = (journey[field] || "").split("T");
+    change({ [field]: part === "date" ? `${value}T${time}` : `${date}T${value}` });
+  };
   const indicativeFare = quote?.fare || availableOptions.find(option => option.id === journey.vehicle)?.fare || (searchResult?.journey.vehicle === journey.vehicle ? searchResult.fare : undefined);
   return (
     <div className="cab-live cb-booking cb-planner" data-booking-step={step}>
       <div className="cb-container">
-        <header className="cb-hero">
-          <div>
+        <header className="cb-hero cb-cab-hero">
+          <div className="cb-cab-hero-copy">
             <p className="cb-eyebrow">
-              <Car size={17} /> SUKHADH HOLIDAYS / CAB JOURNEYS
+              <Car size={17} aria-hidden="true" /> SUKHAD HOLIDAYS / CAB JOURNEYS
             </p>
             <h1 ref={heading} tabIndex={-1}>
               Your journey, <em>planned with care.</em>
@@ -328,8 +347,15 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
             <p>
               Plan your route, explore an estimate and request a quotation from our team.
             </p>
+            <div className="cb-cab-hero-actions">
+              {step === "journey" && <a href="#cab-journey-form" className="cb-btn cb-primary">Plan your cab journey <Navigation size={16} aria-hidden="true"/></a>}
+              <Link href="/cabs/track" className="cb-btn cb-existing-booking">Access an existing booking</Link>
+            </div>
           </div>
-          <Link href="/cabs/track" className="cb-btn cb-existing-booking">Access an existing booking</Link>
+          {step === "journey" && <figure className="cb-cab-hero-photo">
+            <Image src="/images/vehicles/sedan.webp" alt="White sedan outside a hotel entrance" fill sizes="(max-width: 600px) calc(100vw - 28px), (max-width: 900px) 40vw, 480px" className="cb-cab-photo" loading="eager"/>
+            <figcaption>Airport transfers. Outstation escapes. Your kind of journey.</figcaption>
+          </figure>}
         </header>
         {!catalogue && !catalogueError && <p className="cb-loading" role="status">Preparing your journey planner...</p>}
         {catalogue && !catalogue.persistent && <p className="cb-callout" role="status">Development preview - requests use temporary test storage.</p>}
@@ -354,7 +380,7 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
         <div className="cb-layout">
           <section className="cb-main-card">
             {step === "journey" && (
-              <form id="cab-journey-form" aria-busy={busy} onSubmit={e => { e.preventDefault(); void searchJourney(); }}>
+              <form id="cab-journey-form" aria-label="Plan your cab journey" tabIndex={-1} aria-busy={busy} onSubmit={e => { e.preventDefault(); void searchJourney(); }}>
                 <div className="cb-section-top"><p className="cb-eyebrow">PLAN YOUR CAB JOURNEY</p><h2>Where are we taking you?</h2></div>
                 <div className="cb-tabs" role="group" aria-label="Trip type">
                   {(catalogue?.enabledTripTypes || []).map(type => {
@@ -362,28 +388,36 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
                     return <button type="button" aria-label={tripLabels[type]} aria-pressed={journey.tripType === type} className={journey.tripType === type ? "selected" : ""} key={type} onClick={() => { setPendingLocations({origin:false,destination:false}); trip(type); }}><ModeIcon size={15} aria-hidden="true"/><span>{tripLabels[type]}</span></button>;
                   })}
                 </div>
-                {airport && <fieldset className="cb-airport-direction"><legend>Airport transfer</legend>{(["pickup", "drop"] as const).map(direction => <label key={direction}><input type="radio" checked={journey.airportDirection === direction} onChange={() => { const airportPlace = cabPlaces.find(p => p.airport)!; change({airportDirection:direction,origin:direction === "pickup" ? airportPlace : cabPlaces.find(p=>!p.airport)!,destination:direction === "drop" ? airportPlace : cabPlaces.find(p=>!p.airport)!,pickupAddress:"",dropAddress:""}); setPendingLocations({origin:false,destination:false}); }}/>{direction === "pickup" ? "From airport" : "To airport"}</label>)}</fieldset>}
+                {airport && <fieldset className="cb-airport-direction"><legend>Airport transfer</legend>{(["pickup", "drop"] as const).map(direction => <label key={direction}><input type="radio" checked={journey.airportDirection === direction} onChange={() => { change({airportDirection:direction,origin:journey.destination,destination:journey.origin,pickupAddress:"",dropAddress:""}); setPendingLocations({origin:false,destination:false}); }}/>{direction === "pickup" ? "From airport" : "To airport"}</label>)}</fieldset>}
+                {journey.tripType === "local" && <div className="cb-hourly-package">
+                  <label><span>Hourly route</span><select required aria-label="Configured route" value={journey.routeId||""} onChange={e=>{const route=catalogue?.routes.find(r=>r.id===e.target.value);change(route?{routeId:route.id,origin:route.origin,destination:route.destination,packageId:"",durationHours:undefined,pickupAddress:"",dropAddress:"",vehicle:journey.vehicle&&route.categories.includes(journey.vehicle)?journey.vehicle:""}:{routeId:"",origin:emptyPlace(),destination:emptyPlace(),packageId:"",durationHours:undefined}); if(route) setJourney(j=>({...j,routeId:route.id}));setPendingLocations({origin:false,destination:false});}}><option value="">Choose a service route</option>{catalogue?.routes.filter(r=>r.tripTypes.includes("local")).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+                  <p className="cb-note">Hourly packages use configured route points. Add your building or meeting point in optional instructions.</p>
+                </div>}
                 <div className="cb-location-grid">
-                  <PlacePicker key={"origin-" + journey.tripType + journey.airportDirection + journey.routeId + journey.origin.id} label="Pickup location" value={journey.origin} proximity={selectedLocation} airport={airport && journey.airportDirection === "pickup"} onPendingChange={pending => setPendingLocations(p=>({...p,origin:pending}))} onChange={place => {setSelectedLocation(place);change({origin:place,pickupAddress:""});}}/>
-                  {!airport && <button type="button" className="cb-swap" aria-label="Swap pickup and drop" disabled={pendingLocations.origin || pendingLocations.destination} onClick={() => change({origin:journey.destination,destination:journey.origin,pickupAddress:journey.dropAddress,dropAddress:journey.pickupAddress})}><ArrowDownUp size={17}/></button>}
-                  <PlacePicker key={"destination-" + journey.tripType + journey.airportDirection + journey.routeId + journey.destination.id} label="Drop-off location" value={journey.destination} proximity={selectedLocation} airport={airport && journey.airportDirection === "drop"} onPendingChange={pending => setPendingLocations(p=>({...p,destination:pending}))} onChange={place => {setSelectedLocation(place);change({destination:place,dropAddress:""});}}/>
+                  {journey.tripType === "local" ? <label><span>Pickup location</span><input value={journey.origin.label} readOnly placeholder="Choose an hourly route above"/></label> : <PlacePicker key={"origin-" + journey.tripType + journey.airportDirection + journey.routeId + journey.origin.id} label="Pickup location" value={journey.origin} proximity={selectedLocation} airport={airport && journey.airportDirection === "pickup"} onPendingChange={pending => setPendingLocations(p=>({...p,origin:pending}))} onChange={place => {setSelectedLocation(place);change({origin:place,pickupAddress:""});}}/>}
+                  {!airport && journey.tripType !== "local" && <button type="button" className="cb-swap" aria-label="Swap pickup and drop" disabled={!hasLocations || pendingLocations.origin || pendingLocations.destination} onClick={() => change({origin:journey.destination,destination:journey.origin,pickupAddress:journey.dropAddress,dropAddress:journey.pickupAddress})}><ArrowDownUp size={17}/></button>}
+                  {journey.tripType === "local" ? activeRoute && <p className="cb-note">Package route: {activeRoute.origin.label} to {activeRoute.destination.label}</p> : <PlacePicker key={"destination-" + journey.tripType + journey.airportDirection + journey.routeId + journey.destination.id} label="Drop location" value={journey.destination} proximity={selectedLocation} airport={airport && journey.airportDirection === "drop"} onPendingChange={pending => setPendingLocations(p=>({...p,destination:pending}))} onChange={place => {setSelectedLocation(place);change({destination:place,dropAddress:""});}}/>}
                 </div>
                 <div className="cb-fields cb-travel-fields">
-                  <label><span>Pickup date & time - IST</span><input required type="datetime-local" value={journey.departure} onChange={e=>change({departure:e.target.value})}/></label>
-                  <label><span>Passengers</span><select value={journey.passengers} onChange={e=>change({passengers:Number(e.target.value)})}>{Array.from({length:Math.max(1,...(catalogue?.vehicles.map(v=>v.seats)||[12]))},(_,i)=><option key={i} value={i+1}>{i+1} {i===0?"passenger":"passengers"}</option>)}</select></label>
-                  {["round-trip","multi-day"].includes(journey.tripType) && <label className="cb-full"><span>Return arrival date & time - IST</span><input required type="datetime-local" min={journey.departure} value={journey.returnAt} onChange={e=>change({returnAt:e.target.value})}/></label>}
+                  <label><span>{journey.tripType === "local" ? "Start date" : "Pickup date"}</span><input required type="date" name="departure-date" min={today} value={journey.departure.split("T")[0]||""} onChange={e=>updateDateTime("departure","date",e.target.value)}/></label>
+                  <label><span>{journey.tripType === "local" ? "Start time - IST" : "Pickup time - IST"}</span><input required type="time" name="departure-time" value={journey.departure.split("T")[1]||""} onChange={e=>updateDateTime("departure","time",e.target.value)}/></label>
+                  {["round-trip","multi-day"].includes(journey.tripType) && <>
+                    <label><span>{journey.tripType === "multi-day" ? "End date" : "Return date"}</span><input required type="date" name="return-date" min={journey.departure.split("T")[0]||today} value={journey.returnAt?.split("T")[0]||""} onChange={e=>updateDateTime("returnAt","date",e.target.value)}/></label>
+                    <label><span>{journey.tripType === "multi-day" ? "End time - IST" : "Return time - IST"}</span><input required type="time" name="return-time" value={journey.returnAt?.split("T")[1]||""} onChange={e=>updateDateTime("returnAt","time",e.target.value)}/></label>
+                  </>}
+                  <label><span>Passengers</span><select aria-label="Passengers" value={journey.passengers} onChange={e=>{const passengers=Number(e.target.value);const fits=catalogue?.vehicles.some(v=>v.category===journey.vehicle&&v.seats>=passengers);change({passengers,...(!fits?{vehicle:"",packageId:"",durationHours:undefined}:{})});}}>{Array.from({length:Math.max(1,...(catalogue?.vehicles.map(v=>v.seats)||[1]))},(_,i)=><option key={i} value={i+1}>{i+1} {i===0?"passenger":"passengers"}</option>)}</select></label>
+                  <label><span>Vehicle preference</span><select required aria-label="Vehicle preference" value={journey.vehicle} onChange={e=>change({vehicle:e.target.value as CabJourney["vehicle"],packageId:"",durationHours:undefined})}><option value="">Choose a vehicle category</option>{categoryOptions.map(v=><option key={v.category} value={v.category}>{catalogue?.categories.find(c=>c.id===v.category)?.name||v.category} - up to {v.seats} passengers</option>)}</select></label>
+                  {journey.tripType === "local" && <label className="cb-full"><span>Hourly package</span><select required aria-label="Hourly package" value={journey.packageId||""} onChange={e=>{const pack=packages.find(p=>p.id===e.target.value);change({packageId:pack?.id||"",durationHours:pack?.hours});}}><option value="">{journey.vehicle?"Choose an available package":"Choose a vehicle category first"}</option>{packages.map(p=><option key={p.id} value={p.id}>{p.name} - {p.hours} hours / {p.includedKm} km</option>)}</select></label>}
                 </div>
-                {journey.tripType === "multi-day" && journey.itinerary && <MultiDayItinerary value={journey.itinerary} onChange={itinerary=>change({itinerary})}/>}
-                {catalogue && <details className="cb-route-shortcut" open={journey.tripType === "local" ? true : undefined}><summary>{journey.tripType === "local" ? "Choose an hourly route & package" : "Choose a listed route"}</summary><label><span>Route shortcut</span><select aria-label="Configured route" value={journey.routeId||""} onChange={e=>{const r=catalogue.routes.find(r=>r.id===e.target.value);if(r){change({origin:r.origin,destination:r.destination,vehicle:r.categories[0],packageId:r.fares[r.categories[0]]?.hourlyPackages[0]?.id,pickupAddress:"",dropAddress:""});setJourney(j=>({...j,routeId:r.id}));setPendingLocations({origin:false,destination:false});}else change({routeId:""});}}><option value="">Plan with your own locations</option>{catalogue.routes.filter(r=>r.tripTypes.includes(journey.tripType)).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-                  {journey.tripType === "local" && <label><span>Hourly package</span><select required value={journey.packageId||""} onChange={e=>change({packageId:e.target.value})}><option value="">Select an hourly package</option>{packages.map(p=><option key={p.id} value={p.id}>{p.name} - {p.hours} hours / {p.includedKm} km</option>)}</select></label>}
-                </details>}
+                {journey.tripType === "multi-day" && journey.itinerary && <details className="cb-optional-details cb-itinerary-details"><summary>Add stops or itinerary <span>Optional</span></summary><MultiDayItinerary value={journey.itinerary} onChange={itinerary=>change({itinerary})}/></details>}
                 <details className="cb-optional-details"><summary>Add trip details <span>Optional</span></summary><div className="cb-fields">
-                  <label><span>Exact pickup address / entrance</span><input maxLength={400} value={journey.pickupAddress} onChange={e=>change({pickupAddress:e.target.value})} placeholder="Building, gate or terminal"/></label>
-                  <label><span>Exact drop-off address / entrance</span><input maxLength={400} value={journey.dropAddress} onChange={e=>change({dropAddress:e.target.value})} placeholder="Building, gate or terminal"/></label>
+                  <label><span>{airport&&journey.airportDirection==="pickup"?"Pickup terminal / meeting point":"Pickup building / entrance"}</span><input maxLength={400} value={journey.pickupAddress} onChange={e=>change({pickupAddress:e.target.value})} placeholder="Only if extra directions are needed"/></label>
+                  {journey.tripType!=="local" && <label><span>{airport&&journey.airportDirection==="drop"?"Drop terminal / meeting point":"Drop building / entrance"}</span><input maxLength={400} value={journey.dropAddress} onChange={e=>change({dropAddress:e.target.value})} placeholder="Only if extra directions are needed"/></label>}
                   <label className="cb-full"><span>Luggage or special instructions</span><input maxLength={200} value={journey.luggage||""} onChange={e=>change({luggage:e.target.value})} placeholder="Anything that helps us plan your journey"/></label>
-                  {airport && <label><span>Flight number</span><input maxLength={20} value={journey.flightNumber||""} onChange={e=>change({flightNumber:e.target.value})} placeholder="For example, 6E 123"/></label>}
-                  {journey.tripType === "custom" && <p className="cb-note cb-full">For additional stops, add the locations in special instructions. Our team will include them in your quotation; the preview shows pickup to drop-off only.</p>}
+                  {airport && <label><span>Flight number (optional)</span><input maxLength={20} value={journey.flightNumber||""} onChange={e=>change({flightNumber:e.target.value})}/></label>}
+                  {journey.tripType === "custom" && <p className="cb-note cb-full">Describe additional stops in special instructions. The preview shows pickup to drop only; our team will review the full route.</p>}
                 </div></details>
+                {catalogue && journey.tripType!=="local" && <details className="cb-route-shortcut"><summary>Choose a listed route <span>Optional</span></summary><label><span>Route shortcut</span><select aria-label="Configured route" value={journey.routeId||""} onChange={e=>{const route=catalogue.routes.find(r=>r.id===e.target.value);if(route){change({origin:route.origin,destination:route.destination,vehicle:journey.vehicle&&route.categories.includes(journey.vehicle)?journey.vehicle:"",packageId:"",durationHours:undefined,pickupAddress:"",dropAddress:""});setJourney(j=>({...j,routeId:route.id}));setPendingLocations({origin:false,destination:false});}else change({routeId:""});}}><option value="">Plan with your own locations</option>{catalogue.routes.filter(r=>r.tripTypes.includes(journey.tripType)).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></details>}
                 {Object.entries(fieldErrors).map(([field,message])=><p key={field} className="cb-inline-error" role="alert">{message}</p>)}
                 <div className="cb-actions cb-journey-actions"><button type="button" className="cb-btn cb-preview-button" disabled={busy||!catalogue} onClick={()=>{setMapOpen(true);void searchJourney(true);}}><Route size={17}/>{busy?"Checking route...":"Preview route"}</button><button className="cb-btn cb-primary" disabled={busy||!catalogue||!catalogue.enabledTripTypes.includes(journey.tripType)}>{busy?"Checking journey...":"Explore vehicles & fares"}</button></div>
                 <p className="cb-request-note"><ShieldCheck size={15}/> No commitment or payment. Final quote reviewed by our team.</p>
@@ -683,34 +717,34 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
               <span>{tripLabels[journey.tripType]}</span>
             </div>
             <button type="button" className="cb-map-toggle" aria-expanded={mapOpen} aria-controls="cab-map-panel" onClick={()=>setMapOpen(open=>!open)}><MapPin size={17}/>{mapOpen ? "Hide journey map" : "View map & adjust pins"}</button>
-            <div id="cab-map-panel" className={mapOpen ? "cb-map-panel is-open" : "cb-map-panel"}><CabMap
+            <div id="cab-map-panel" className={mapOpen ? "cb-map-panel is-open" : "cb-map-panel"}>{hasLocations ? <CabMap
               origin={journey.origin}
               destination={journey.destination}
               route={visualRoute}
-              stops={journey.itinerary?.stops.map(stop => stop.place)}
+              stops={journey.itinerary?.stops.filter(stop => stop.place.id).map(stop => stop.place)}
               useMapbox
               focusPlace={selectedLocation}
-              onConfirmPin={step === "journey" ? async (target, coordinates) => {
+              onConfirmPin={step === "journey" && journey.tripType !== "local" ? async (target, coordinates) => {
                 const revision = journeyRevision.current;
                 const { place } = await cabApi<{ place: CabJourney["origin"] }>("places", { method: "POST", body: { place: journey[target], ...coordinates } });
                 if (revision !== journeyRevision.current) throw Error("Journey changed during pin confirmation");
                 setSelectedLocation(place); change({ [target]: place });
               } : undefined}
-            />
+            /> : <div className="cb-map-empty" role="status"><MapPin size={28} aria-hidden="true"/><h3>Your journey, on the map.</h3><p>Choose your pickup and drop locations to see real map points and adjust their pins.</p></div>}
             </div>
             <div className="cb-preview-status" role="status" aria-live="polite">
-              {busy ? "Checking your journey. Road routing may take a moment…" : quote?.previewWarning || searchResult?.previewWarning ? "Some road segments could not be verified. Our team will check the complete route." : visualRoute?.source === "demo" ? "Development route fixture; no live road route is shown." : visualRoute?.geometry.length ? "Road route shown for your selected map locations." : searchResult || quote ? "The road preview is unavailable. Our team will verify the route with your quote." : "Your selected locations are on the map. Add your travel date, then preview the road route."}
+              {busy ? "Checking your journey. Road routing may take a moment…" : quote?.previewWarning || searchResult?.previewWarning ? "Some road segments could not be verified. Our team will check the complete route." : visualRoute?.source === "demo" ? "Development route fixture; no live road route is shown." : visualRoute?.geometry.length ? "Road route shown for your selected map locations." : searchResult || quote ? "The road preview is unavailable. Our team will verify the route with your quote." : hasLocations ? "Your selected locations are on the map. Add your travel date, then preview the road route." : "Choose pickup and drop locations to view your journey map."}
             </div>
             {(quote?.previewWarning || searchResult?.previewWarning) && <p className="cb-note" role="status">{quote?.previewWarning || searchResult?.previewWarning}</p>}
             <div className="cb-route-info">
               <p>
                 <MapPin size={16} />
-                <strong>{journey.origin.label}</strong>
+                <strong>{journey.origin.label||"Choose pickup location"}</strong>
               </p>
               <span className="cb-route-dash" />
               <p>
                 <MapPin size={16} />
-                <strong>{journey.destination.label}</strong>
+                <strong>{journey.destination.label||"Choose drop location"}</strong>
               </p>
               {visualRoute && visualRoute.source !== "demo" && (
                 <div className="cb-route-stats">

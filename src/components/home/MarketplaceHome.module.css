@@ -17,8 +17,8 @@
 @media(prefers-reduced-motion:reduce){.destination,.service,.enquire svg,.textLink svg,.primary svg,.serviceArrow svg,.moodTabs button{transition:none}.destination:hover,.service:hover{transform:none}}.moodCards .destination:nth-child(2){margin-top:0}@media(min-width:701px){.moodCards .destination:nth-child(2){height:300px}}@media(min-width:1001px){.moodCards .destination:first-child{flex-grow:1}}.photo{transition:transform .8s cubic-bezier(.22,1,.36,1)}.moodTabs::-webkit-scrollbar,.moodCards::-webkit-scrollbar,.editorial::-webkit-scrollbar{display:none}.moodTabs,.moodCards,.editorial{scrollbar-width:none}
 @media(prefers-reduced-motion:reduce){.photo{transition:none}}
 
-/* Authoritative homepage composition. Earlier overlapping hero/search rules are consolidated here. */
-.hero { background:#f7f8f3; padding:46px 0 84px; }
+/* Authoritative homepage composition. */
+.hero { background:#f7f8f3; padding:46px 0; }
 .heroGrid { display:grid; grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:44px; align-items:center; }
 .heroCopy { min-width:0; padding-bottom:22px; }
 .hero h1 { max-width:540px; margin:0; font-size:clamp(40px,3.7vw,53px); font-weight:650; line-height:1.12; letter-spacing:-2.15px; color:var(--ink); }
@@ -97,7 +97,7 @@
  .discoveryStrip { grid-auto-columns:calc((100% - 32px)/3); }
 }
 @media(max-width:700px) {
- .hero { padding:32px 0 70px; }
+ .hero { padding:32px 0; }
  .heroGrid { display:flex; flex-direction:column; align-items:stretch; gap:30px; }
  .heroCopy { padding:0; }
  .hero h1 { max-width:none; font-size:clamp(33px,9vw,43px); line-height:1.14; letter-spacing:-1.25px; }
@@ -693,6 +693,85 @@
     transform: none !important;
   }
 }
+/* Primary service discovery: one destination for each travel service. */
+.serviceDiscovery {
+  padding: 44px 0 16px;
+  scroll-margin-top: 96px;
+}
+.serviceDiscoveryGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.serviceDiscoveryCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #dce6e1;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+.serviceDiscoveryCard:hover {
+  border-color: #8ab7aa;
+  box-shadow: 0 10px 28px #123e4b12;
+  transform: translateY(-3px);
+}
+.serviceDiscoveryCard:hover .photo { transform: scale(1.035); }
+.serviceDiscoveryPhoto {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #ecf1f0;
+}
+.serviceDiscoveryContent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 22px;
+}
+.serviceDiscoveryTitle { display: flex; align-items: center; gap: 9px; }
+.serviceDiscoveryTitle svg { flex-shrink: 0; color: var(--teal); }
+.serviceDiscoveryTitle h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.4px;
+}
+.serviceDiscoveryContent p {
+  margin: 10px 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.serviceDiscoveryCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin-top: auto;
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 650;
+}
+@media (max-width: 1000px) {
+  .serviceDiscoveryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .serviceDiscovery { padding: 30px 0 8px; }
+  .serviceDiscoveryGrid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .serviceDiscoveryContent { padding: 18px 20px; }
+  .serviceDiscoveryPhoto { aspect-ratio: 2 / 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .serviceDiscoveryCard, .serviceDiscoveryPhoto .photo { transition: none; }
+  .serviceDiscoveryCard:hover, .serviceDiscoveryCard:hover .photo { transform: none; }
+}
+
 /* Final homepage UX refinements */
 .heroTrust{display:flex;align-items:center;gap:7px;margin:15px 0 0;font-size:12px;line-height:1.5;color:var(--muted)}.heroTrust svg{color:var(--teal);flex-shrink:0}
 .destinationNav{position:relative;display:flex;align-items:center;gap:22px;margin-top:18px;padding:15px 0;border-top:1px solid #e3ebe7;border-bottom:1px solid #e3ebe7;min-width:0}.destinationNav>span{flex-shrink:0;font-size:11px;font-weight:600;line-height:1.5;color:var(--ink)}.destinationNav:after{content:"";position:absolute;right:0;top:15px;bottom:15px;width:28px;pointer-events:none;background:linear-gradient(90deg,transparent,#fff)}

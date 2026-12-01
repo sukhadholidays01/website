@@ -18,6 +18,7 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
   const [showResults, setShowResults] = useState(false);
   const [retry, setRetry] = useState(0);
   const suggestions = useId();
+  const selected = Boolean(value.id);
   const searchField = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLUListElement>(null);
   const revision = useRef(0);
@@ -69,10 +70,10 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
     <label htmlFor={suggestions + "-input"}>{label}</label>
     <div className={`cb-location-control ${editing ? "is-editing" : "is-selected"}`}>
       <MapPin size={20} aria-hidden="true"/>
-      <input id={suggestions + "-input"} ref={searchField} role="combobox" aria-label={label}
+      <input id={suggestions + "-input"} ref={searchField} role="combobox" aria-label={label} required
         aria-expanded={showResults} aria-controls={suggestions} aria-autocomplete="list" autoComplete="off"
         aria-describedby={message ? suggestions + "-message" : undefined}
-        value={editing ? query : value.label} maxLength={150}
+        value={editing ? query : selected ? value.label : ""} maxLength={150}
         onFocus={() => setShowResults(true)}
         onChange={event => { event.currentTarget.setCustomValidity("Choose a suggested location or keep the previous selection."); revision.current++; setEditing(true); onPendingChange?.(true); setQuery(event.target.value); setResults([]); setBusy(false); setMessage(""); setFailed(false); setShowResults(true); }}
         onKeyDown={event => {
@@ -80,9 +81,9 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
           if (event.key === "Escape") { event.preventDefault(); dismiss(); }
           if (event.key === "Enter") { event.preventDefault(); if (showResults && visible.length) choose(visible[0]); else if (editing && query.trim().length >= 3) { setShowResults(true); setRetry(n => n + 1); } }
         }} placeholder={airport ? "Search airport" : "City, street or locality"}/>
-      {editing ? <Search size={17} aria-hidden="true"/> : <Check size={17} className="cb-location-check" aria-label="Selected location"/>}
+      {editing || !selected ? <Search size={17} aria-hidden="true"/> : <Check size={17} className="cb-location-check" aria-label="Selected location"/>}
     </div>
-    <ul ref={resultList} id={suggestions} className="cb-location-suggestions" aria-label={label + " suggestions"} aria-busy={busy} hidden={!showResults}
+    <ul ref={resultList} id={suggestions} role="listbox" className="cb-location-suggestions" aria-label={label + " suggestions"} aria-busy={busy} hidden={!showResults}
       onKeyDown={event => {
         const buttons = Array.from(resultList.current?.querySelectorAll("button") || []), index = buttons.indexOf(event.target as HTMLButtonElement);
         if (event.key === "ArrowDown") { event.preventDefault(); buttons[Math.min(index + 1, buttons.length - 1)]?.focus(); }
@@ -90,13 +91,13 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
         if (event.key === "Escape") { event.preventDefault(); dismiss(); searchField.current?.focus(); setShowResults(false); }
       }}>
       {busy && <li className="cb-search-status" role="status">Searching addresses…</li>}
-      {visible.map(place => <li key={place.id}><button type="button" onClick={() => choose(place)}>
+      {visible.map(place => <li key={place.id} role="presentation"><button type="button" role="option" aria-selected={value.id === place.id} onClick={() => choose(place)}>
         <MapPin size={16} aria-hidden="true"/><span><strong>{place.name || place.label}</strong><small>{place.context || place.city}{place.airport ? " · Airport" : ""}</small></span>
       </button></li>)}
       {editing && query.trim().length < 3 && <li className="cb-search-status">Type at least 3 characters to search addresses.</li>}
       {message && <li id={suggestions + "-message"} className="cb-search-status" role="status">{message}</li>}
       {(failed || (message && !busy)) && <li><button type="button" onClick={() => { setRetry(n => n + 1); setShowResults(true); }}>Retry address search</button></li>}
-      {editing && <li><button type="button" onClick={dismiss}>Keep {value.label}</button></li>}
+      {editing && <li><button type="button" onClick={dismiss}>{selected ? `Keep ${value.label}` : "Cancel search"}</button></li>}
     </ul>
   </div>;
 }

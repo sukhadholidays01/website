@@ -32,7 +32,7 @@ export function indiaTime(value: string) {
 }
 const datetime = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose both a valid date and time.")
   .refine(
     (v) =>
       Number.isFinite(indiaTime(v)) &&
@@ -56,12 +56,11 @@ export const journeySchema = z
     pickupAddress: text(400).default(""),
     dropAddress: text(400).default(""),
     luggage: text(200).optional(),
-    itinerary: z.object({ stops: z.array(z.object({ place: placeSchema, overnight: z.boolean(), notes: text(300) })).min(1).max(12), dailyDistanceKm: z.number().finite().int().min(1).max(1000).optional(), requirements: text(1500) }).optional(),
+    itinerary: z.object({ stops: z.array(z.object({ place: placeSchema, overnight: z.boolean(), notes: text(300) })).max(12), dailyDistanceKm: z.number().finite().int().min(1).max(1000).optional(), requirements: text(1500) }).optional(),
   })
   .superRefine((j, c) => {
     if (j.tripType === "multi-day") {
       if (!j.returnAt || indiaTime(j.returnAt)-indiaTime(j.departure)<86400000) c.addIssue({code:"custom",path:["returnAt"],message:"Multi-day travel needs a return at least 24 hours after departure."});
-      if (!j.itinerary?.stops.length) c.addIssue({code:"custom",path:["itinerary"],message:"Add at least one itinerary destination."});
       const ids=j.itinerary?.stops.map(s=>s.place.id)||[];
       if (new Set(ids).size!==ids.length) c.addIssue({code:"custom",path:["itinerary"],message:"Use each intermediate destination once; describe return visits in itinerary notes."});
     } else if (j.itinerary) c.addIssue({code:"custom",path:["itinerary"],message:"An itinerary is only valid for multi-day travel."});
@@ -110,7 +109,7 @@ export const journeySchema = z
         path: ["origin"],
         message: "Select one airport and one city/address for this transfer.",
       });
-  });
+  }).transform(j => j.tripType === "multi-day" && !j.itinerary ? { ...j, itinerary: { stops: [], requirements: "" } } : j);
 export const phoneSchema = z
   .string()
   .trim()

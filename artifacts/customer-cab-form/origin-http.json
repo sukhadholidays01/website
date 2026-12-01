@@ -1,0 +1,32 @@
+[
+  {
+    "path": "/cabs?from=Ayodhya",
+    "status": 308,
+    "location": "https://sukhadholidays.in/cabs?from=Ayodhya"
+  },
+  {
+    "path": "/cabs/booking/synthetic-reference?check=1",
+    "status": 308,
+    "location": "https://sukhadholidays.in/cabs/booking/synthetic-reference?check=1"
+  },
+  {
+    "origin": "https://sukhadholidays.in",
+    "status": 400,
+    "error": "Invalid input: expected object, received undefined"
+  },
+  {
+    "origin": "https://www.sukhadholidays.in",
+    "status": 403,
+    "error": "Request origin was not accepted."
+  },
+  {
+    "origin": "https://evil.invalid",
+    "status": 403,
+    "error": "Request origin was not accepted."
+  },
+  {
+    "origin": "null",
+    "status": 403,
+    "error": "Request origin was not accepted."
+  }
+]

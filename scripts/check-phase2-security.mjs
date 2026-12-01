@@ -31,7 +31,8 @@ try{
   if(tripType==='multi-day'){assert.equal(created.fare.total,null);assert.equal(created.fare.method,'quote');assert.equal(created.journey.itinerary.stops.length,1);}
  }
  await assert.rejects(service.createCabBooking({journey:{...base,passengers:30},customer:{name:'Test',phone,email:'test@example.invalid',notes:''},consent:true,consents,requestKey:randomUUID(),accessToken:randomBytes(32).toString('hex')}));
- for(const invalid of [{...base,departure:'2000-01-01T10:00'},{...base,passengers:0},{...base,origin:undefined},{...base,tripType:'round-trip',returnAt:departure},{...base,tripType:'multi-day',returnAt},{...base,tripType:'multi-day',returnAt,itinerary:{stops:[{place:places[2],overnight:true,notes:''},{place:places[2],overnight:false,notes:''}],requirements:''}}])assert(!validation.journeySchema.safeParse(invalid).success);
+ assert.deepEqual(validation.journeySchema.parse({...base,tripType:'multi-day',returnAt}).itinerary,{stops:[],requirements:''});
+ for(const invalid of [{...base,departure:'2000-01-01T10:00'},{...base,passengers:0},{...base,origin:undefined},{...base,tripType:'round-trip',returnAt:departure},{...base,tripType:'multi-day',returnAt:departure},{...base,tripType:'multi-day',returnAt,itinerary:{stops:[{place:places[2],overnight:true,notes:''},{place:places[2],overnight:false,notes:''}],requirements:''}}])assert(!validation.journeySchema.safeParse(invalid).success);
  const id=ids[0],other=ids[1];const[parents]=await pool.execute('SELECT customer_id,access_token_hash FROM bookings WHERE booking_id=?',[id]);assert(parents[0].access_token_hash!==tokens.get(id));
  console.log('PASS all five persisted journey types, multi-day quote snapshot, capacity/date/itinerary validation, idempotency and private response');
  stage='consent';const[accepted]=await pool.execute('SELECT category,policy_version,accepted_at FROM cab_booking_consents WHERE booking_id=?',[id]);assert(accepted.length===2&&accepted.every(p=>p.accepted_at));

@@ -1,0 +1,64 @@
+{
+  "page": {
+    "url": "https://sukhadholidays.in/cabs",
+    "title": "Request a Cab | Sukhad Holidays",
+    "mapCount": 1,
+    "tiles": [
+      {
+        "loaded": true,
+        "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/26"
+      },
+      {
+        "loaded": true,
+        "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/26"
+      },
+      {
+        "loaded": true,
+        "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/27"
+      },
+      {
+        "loaded": true,
+        "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/27"
+      }
+    ],
+    "markers": 2,
+    "mapMessage": "Route preview · not live trackingRecenterABPickup: AyodhyaDrop: Varanasi+− Leaflet | © Mapbox © OpenStreetMap Improve this mapA: Pickup / B: Drop-off. Adjust the pins to your entrance if needed.Adjust pickup pinAdjust drop pinRouting: not requested · Map data: OpenStreetMap contributors · Report a map issue",
+    "alerts": [],
+    "heading": "Your journey, planned with care."
+  },
+  "responses": [
+    {
+      "url": "https://sukhadholidays.in/cabs",
+      "status": 403
+    },
+    {
+      "url": "https://sukhadholidays.in/favicon.ico",
+      "status": 404
+    },
+    {
+      "url": "https://sukhadholidays.in/api/cab/catalogue",
+      "status": 200
+    },
+    {
+      "url": "https://sukhadholidays.in/images/mapbox-wordmark.svg",
+      "status": 404
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/26",
+      "status": 200
+    }
+  ],
+  "errors": []
+}

@@ -148,7 +148,8 @@ try {
     stage = 'responsive ' + width;
     await command('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 600 });
     await navigate('/cabs'); await until('document.querySelectorAll(".cb-tabs button").length>=5', 'journey modes');
-    await until('!!document.querySelector(".leaflet-container")', 'Leaflet');
+    assert(await evaluate('!!document.querySelector(".cb-map-empty") && !document.querySelector(".leaflet-container")'), 'No map coordinates are invented before selection');
+    assert(await evaluate("document.querySelector('select[aria-label=\"Vehicle preference\"]').value===\"\" && [...document.querySelectorAll('.cb-place input')].every(i=>i.value===\"\")"),'No seeded vehicle or locations');
     await overflow(); await shot('journey-' + width);
     assert(await evaluate('document.querySelector(".cb-main-card").getBoundingClientRect().top<700'), 'Planner appears promptly');
     assert(await evaluate('[...document.querySelectorAll(".cb-tabs button")].filter(b=>b.getAttribute("aria-pressed")==="true").length===1'));
@@ -161,7 +162,7 @@ try {
     const before = geocoderCalls;
     await set('.cb-place input', 'Unselected draft'); await click('Preview route');
     await until('document.querySelector(".cb-alert")?.textContent.includes("Choose a suggested location")','Unselected query cannot submit previous location');
-    await click('Custom route'); assert(await evaluate('document.querySelectorAll(".cb-location-grid input:invalid").length===0'),'Journey mode resets location draft'); await click('One-way');
+    await click('Custom route'); assert(await evaluate('document.querySelectorAll(".cb-location-control.is-editing").length===0'),'Journey mode resets location draft'); await click('One-way');
     await set('.cb-place input', 'No'); await sleep(650); assert.equal(geocoderCalls, before, 'Three character minimum');
     await set('.cb-place input', 'Empty test');
     await until('document.querySelector(".cb-place").textContent.includes("No matching address")', 'empty results fallback');
@@ -179,10 +180,10 @@ try {
     await evaluate('document.querySelector(".cb-location-suggestions button").click()');
     assert.equal(await evaluate('document.querySelector(".cb-place input").value'), mapboxFixture.label, 'Selected address displayed');
     await until('document.querySelector(".cb-location-grid .cb-place").dataset.placeId.startsWith("mapbox-")', 'signed pickup selection');
-    await until('!!document.querySelector(".cb-mapbox-wordmark")', 'Mapbox attribution');
     await set('.cb-location-grid .cb-place:last-child input', 'Noida street');
     await until('document.querySelector(".cb-location-grid .cb-place:last-child .cb-location-suggestions button")?.textContent.includes("Sector 62")', 'drop suggestions');
     await evaluate('document.querySelector(".cb-location-grid .cb-place:last-child .cb-location-suggestions button").click()');
+    await until('!!document.querySelector(".cb-mapbox-wordmark")', 'Mapbox attribution');
     await click('Adjust pickup pin'); await until('!!document.querySelector(".cb-confirm-pin")', 'draggable marker');
     await evaluate('document.querySelector(".cb-pin-controls fieldset details").open=true');
     await set('.cb-pin-controls input[min="6"]', '28.628');
@@ -198,12 +199,28 @@ try {
     checks.push('Mapbox pickup/drop, selected address display, min length, map attribution, pin adjustment and server signature');
     await shot('mapbox-pin-confirmed');
   }
+  const selectListed = async (selector, place) => {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+    await until(`[...document.querySelector(${JSON.stringify(selector)}).closest('.cb-place').querySelectorAll('button[role=option]')].some(b=>b.querySelector('strong')?.textContent===${JSON.stringify(place.label)})`, 'listed place '+place.label);
+    await evaluate(`[...document.querySelector(${JSON.stringify(selector)}).closest('.cb-place').querySelectorAll('button[role=option]')].find(b=>b.querySelector('strong')?.textContent===${JSON.stringify(place.label)}).click()`);
+    await sleep(80);
+  };
+  const setDateTime = async (field, value) => { const [date,time]=value.split('T');await set('input[name="'+field+'-date"]',date);await set('input[name="'+field+'-time"]',time); };
   const departure = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10) + 'T12:00';
   const returnAt = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10) + 'T18:00';
   for (const mode of ['one-way', 'round-trip', 'airport', 'custom', 'multi-day', 'local']) {
     stage = mode; await navigate('/cabs'); await until('document.querySelectorAll(".cb-tabs button").length>=5', 'modes');
     await evaluate(`document.querySelectorAll('.cb-tabs button')[${['one-way', 'round-trip', 'airport', 'custom', 'multi-day', 'local'].indexOf(mode)}].click()`);
     await sleep(150);
+    if(mode === 'airport') await evaluate('document.querySelectorAll(".cb-airport-direction input")[1].click()');
+    if(mode === 'local') await set('select[aria-label="Configured route"]', 'isolated-hourly');
+    else {
+      await selectListed('.cb-location-grid .cb-place:first-child input', cabPlaces[0]);
+      await selectListed('.cb-location-grid .cb-place:last-child input', mode==='airport'?cabPlaces.find(p=>p.airport):cabPlaces[1]);
+    }
+    const category = await evaluate("document.querySelector('select[aria-label=\"Vehicle preference\"]').options[1].value");
+    await set('select[aria-label="Vehicle preference"]',category);
+    if(mode === 'local') await set('select[aria-label="Hourly package"]','isolated-four-hour');
     if (mode === 'one-way') {
       const before = await evaluate('[...document.querySelectorAll(".cb-location-grid .cb-place")].map(e=>e.dataset.placeId)');
       await click('Swap pickup and drop');
@@ -218,24 +235,26 @@ try {
       assert(await evaluate('document.activeElement===document.querySelector(".cb-place input")'));
     }
     if (mode === 'airport') {
-      await evaluate('document.querySelectorAll(".cb-airport-direction input")[1].click()');
       assert(await evaluate('document.querySelectorAll(".cb-location-grid .cb-place input")[1].value.includes("Airport")'));
     }
     assert(await evaluate('!document.querySelector(".cb-optional-details").open'), 'Optional details collapsed');
-    if (mode === 'local') await set('select[aria-label="Configured route"]', 'isolated-hourly');
     if (mode === 'multi-day') {
-      await click('Add destination'); await click('Move stop 1 down');
+      await evaluate('document.querySelector(".cb-itinerary-details").open=true');
+      await click('Add destination'); await click('Add destination');
+      await selectListed('.cb-itinerary-stop:first-of-type .cb-place input',cabPlaces[2]);
+      await selectListed('.cb-itinerary-stop:last-of-type .cb-place input',cabPlaces[3]);
+      await click('Move stop 1 down');
       assert.equal(await evaluate('document.querySelectorAll(".cb-itinerary-stop").length'), 2);
       await set('.cb-itinerary-stop .cb-place input','Unselected stop'); await click('Preview route'); await until('document.querySelector(".cb-alert")?.textContent.includes("Choose a suggested location")','Unselected itinerary cannot preview an old stop'); await evaluate('document.querySelector(".cb-itinerary-stop .cb-place input").focus()'); await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
       await overflow(); await shot('multi-day');
     }
-    await set('input[type="datetime-local"]', '2000-01-01T12:00');
+    await setDateTime('departure', '2000-01-01T12:00');
     await click('Preview route'); await until('document.querySelectorAll(".cb-inline-error").length>0', 'past date rejection');
-    await set('input[type="datetime-local"]', departure);
+    await setDateTime('departure', departure);
     if (['round-trip', 'multi-day'].includes(mode)) {
-      await set('input[type="datetime-local"][min]', departure);
+      await setDateTime('return', departure);
       await click('Preview route'); await until('document.querySelectorAll(".cb-inline-error").length>0', 'return date rejection');
-      await set('input[type="datetime-local"][min]', returnAt);
+      await setDateTime('return', returnAt);
     }
     const count = searchCalls; await click('Preview route');
     await until('!document.querySelector("#cab-journey-form").getAttribute("aria-busy") || document.querySelector("#cab-journey-form").getAttribute("aria-busy")==="false"', 'route response');

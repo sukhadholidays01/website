@@ -1,0 +1,77 @@
+{
+  "checks": [
+    {
+      "width": 1440,
+      "inputs": [
+        {
+          "value": "",
+          "required": true
+        },
+        {
+          "value": "",
+          "required": true
+        }
+      ],
+      "category": "",
+      "dateCount": 1,
+      "timeCount": 1,
+      "preview": "Choose pickup and drop locations to view your journey map.",
+      "optional": false
+    },
+    {
+      "width": 768,
+      "inputs": [
+        {
+          "value": "",
+          "required": true
+        },
+        {
+          "value": "",
+          "required": true
+        }
+      ],
+      "category": "",
+      "dateCount": 1,
+      "timeCount": 1,
+      "preview": "Choose pickup and drop locations to view your journey map.",
+      "optional": false
+    },
+    {
+      "width": 390,
+      "inputs": [
+        {
+          "value": "",
+          "required": true
+        },
+        {
+          "value": "",
+          "required": true
+        }
+      ],
+      "category": "",
+      "dateCount": 1,
+      "timeCount": 1,
+      "preview": "Choose pickup and drop locations to view your journey map.",
+      "optional": false
+    },
+    {
+      "width": 320,
+      "inputs": [
+        {
+          "value": "",
+          "required": true
+        },
+        {
+          "value": "",
+          "required": true
+        }
+      ],
+      "category": "",
+      "dateCount": 1,
+      "timeCount": 1,
+      "preview": "Choose pickup and drop locations to view your journey map.",
+      "optional": false
+    }
+  ],
+  "errors": []
+}

@@ -25,7 +25,7 @@ export const moodDestinations: Record<string,string[]> = {
 };
 export const marketplaceServices = [
  {title:"Flights",line:"Fly further.",note:"Domestic + International",href:"/flights",image:"/images/hero/flight.jpg",alt:"Airplane wing above clouds at sunrise",icon:"flight"},
- {title:"Holiday Packages",line:"Make time for memories.",note:"Journeys around you",href:"/holidays",image:"/images/international/bali.webp",alt:"Lush green island escape in Bali",icon:"holiday"},
+ {title:"Holiday Packages",line:"Make time for memories.",note:"Journeys around you",href:"/holidays",image:"/images/holidays/bali-1.webp",alt:"Rice terraces framed by tropical trees in Bali",icon:"holiday"},
  {title:"Bus",line:"The road is yours.",note:"City to city, comfortably",href:"/bus",image:"/images/hero/bus.jpg",alt:"Coach bus on a road journey",icon:"bus"},
  {title:"Cabs",line:"Take the scenic route.",note:"Local · Airport · Outstation",href:"/cabs",image:"/images/vehicles/suv.webp",alt:"SUV for a comfortable road trip",icon:"cab"},
 ];

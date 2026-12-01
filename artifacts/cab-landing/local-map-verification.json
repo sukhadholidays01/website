@@ -1,0 +1,119 @@
+{
+  "stage": "real road route",
+  "layouts": [
+    {
+      "width": 320,
+      "mapWidth": 290,
+      "mapHeight": 260,
+      "loadedTiles": 1
+    },
+    {
+      "width": 390,
+      "mapWidth": 360,
+      "mapHeight": 260,
+      "loadedTiles": 2
+    },
+    {
+      "width": 768,
+      "mapWidth": 711,
+      "mapHeight": 300,
+      "loadedTiles": 6
+    },
+    {
+      "width": 1024,
+      "mapWidth": 446,
+      "mapHeight": 350,
+      "loadedTiles": 4
+    },
+    {
+      "width": 1440,
+      "mapWidth": 553,
+      "mapHeight": 350,
+      "loadedTiles": 4
+    }
+  ],
+  "route": {
+    "stats": "222.47 km outward4h 48m",
+    "credit": "Routing: mapbox · Map data: OpenStreetMap contributors · Report a map issue",
+    "polylinePoints": 152
+  },
+  "diagnostics": {
+    "validation": [],
+    "preview": "Road route shown for your selected map locations."
+  },
+  "tiles": [
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/11/1493/870",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/11/1494/870",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/11/1493/870",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/11/1494/870",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/45/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/45/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/26",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/46/27",
+      "status": 200
+    },
+    {
+      "url": "https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/6/47/27",
+      "status": 200
+    }
+  ],
+  "errors": []
+}

@@ -8,6 +8,17 @@ if (process.env.NEXT_PUBLIC_CAB_MAPBOX_TOKEN && !/^pk\.[A-Za-z0-9._-]+$/.test(pr
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async redirects() {
+    // Serve the cab form only on its configured origin. Do not broaden CSRF origins
+    // or trust forwarded host headers supplied by a client/proxy.
+    const configured = process.env.CAB_SITE_ORIGIN;
+    if (!configured) return [];
+    const canonical = new URL(configured);
+    if (!['sukhadholidays.in', 'www.sukhadholidays.in'].includes(canonical.hostname)) return [];
+    if (canonical.protocol !== 'https:' || canonical.username || canonical.password || canonical.port || canonical.pathname !== '/' || canonical.search || canonical.hash) return [];
+    const alternate = canonical.hostname === 'sukhadholidays.in' ? 'www.sukhadholidays.in' : 'sukhadholidays.in';
+    return [{ source: '/cabs/:path*', has: [{ type: 'host', value: alternate }], destination: `${canonical.origin}/cabs/:path*`, permanent: true }];
+  },
   webpack(config, { dir }) {
     // Resolve the source alias explicitly for production webpack builds.
     config.resolve.alias = {

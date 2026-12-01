@@ -1,0 +1,75 @@
+{
+  "reports": [
+    {
+      "width": 320,
+      "scrollWidth": 320,
+      "links": [
+        "/flights",
+        "/holidays",
+        "/bus",
+        "/cabs"
+      ],
+      "columns": 1,
+      "tabs": 0,
+      "oldSection": false,
+      "holidayPhoto": "/_next/image?url=%2Fimages%2Fholidays%2Fbali-1.webp&w=3840&q=75"
+    },
+    {
+      "width": 390,
+      "scrollWidth": 390,
+      "links": [
+        "/flights",
+        "/holidays",
+        "/bus",
+        "/cabs"
+      ],
+      "columns": 1,
+      "tabs": 0,
+      "oldSection": false,
+      "holidayPhoto": "/_next/image?url=%2Fimages%2Fholidays%2Fbali-1.webp&w=3840&q=75"
+    },
+    {
+      "width": 768,
+      "scrollWidth": 753,
+      "links": [
+        "/flights",
+        "/holidays",
+        "/bus",
+        "/cabs"
+      ],
+      "columns": 2,
+      "tabs": 0,
+      "oldSection": false,
+      "holidayPhoto": "/_next/image?url=%2Fimages%2Fholidays%2Fbali-1.webp&w=3840&q=75"
+    },
+    {
+      "width": 1024,
+      "scrollWidth": 1009,
+      "links": [
+        "/flights",
+        "/holidays",
+        "/bus",
+        "/cabs"
+      ],
+      "columns": 4,
+      "tabs": 0,
+      "oldSection": false,
+      "holidayPhoto": "/_next/image?url=%2Fimages%2Fholidays%2Fbali-1.webp&w=3840&q=75"
+    },
+    {
+      "width": 1440,
+      "scrollWidth": 1425,
+      "links": [
+        "/flights",
+        "/holidays",
+        "/bus",
+        "/cabs"
+      ],
+      "columns": 4,
+      "tabs": 0,
+      "oldSection": false,
+      "holidayPhoto": "/_next/image?url=%2Fimages%2Fholidays%2Fbali-1.webp&w=3840&q=75"
+    }
+  ],
+  "errors": []
+}
