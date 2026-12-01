@@ -772,6 +772,34 @@
   .serviceDiscoveryCard:hover, .serviceDiscoveryCard:hover .photo { transform: none; }
 }
 
+/* One compact holiday promotion, after primary service discovery. */
+.holidayPromo { display: grid; grid-template-columns: 320px minmax(0, 1fr); min-height: 220px; margin-top: 32px; overflow: hidden; border-radius: 16px; background: #edf5f1; }
+.holidayPromoPhoto { position: relative; min-height: 220px; margin: 0; }
+.holidayPromoPhoto figcaption { position: absolute; bottom: 0; left: 0; right: 0; padding: 7px 10px; background: #123e4be8; color: #fff; font-size: 9px; line-height: 1.5; }
+.holidayPromoPhoto figcaption a { text-decoration: underline; text-underline-offset: 2px; }
+.holidayPromoPhoto figcaption a:focus-visible { outline-color: #fff; }
+.holidayPromoBody { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 28px; min-width: 0; }
+.holidayPromoCopy { min-width: 0; }
+.holidayPromoCopy .eyebrow { margin: 0 0 7px; }
+.holidayPromoCopy h2 { margin: 0; font-size: clamp(21px, 2vw, 27px); font-weight: 650; line-height: 1.25; letter-spacing: -.6px; }
+.holidayPromoBudget { margin: 12px 0 8px; }
+.holidayPromoBudget span { display: block; margin-bottom: 2px; font-size: 11px; color: #47636a; }
+.holidayPromoBudget strong { font-size: clamp(23px, 2.3vw, 30px); line-height: 1.25; font-weight: 650; color: var(--teal); white-space: nowrap; }
+.holidayPromoNote { max-width: 360px; margin: 0; font-size: 12px; line-height: 1.6; color: #47636a; }
+.holidayPromoBody > a { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 1000px) {
+ .holidayPromo { grid-template-columns: 220px minmax(0, 1fr); }
+ .holidayPromoBody { gap: 16px; padding: 22px; flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+ .holidayPromo { grid-template-columns: minmax(0, 1fr); margin-top: 24px; }
+ .holidayPromoPhoto { min-height: 110px; }
+ .holidayPromoPhoto .photo { object-position: center 40%; }
+ .holidayPromoBody { padding: 20px; gap: 16px; }
+ .holidayPromoCopy h2 { font-size: 22px; }
+ .holidayPromoBudget strong { font-size: 26px; }
+}
+
 /* Final homepage UX refinements */
 .heroTrust{display:flex;align-items:center;gap:7px;margin:15px 0 0;font-size:12px;line-height:1.5;color:var(--muted)}.heroTrust svg{color:var(--teal);flex-shrink:0}
 .destinationNav{position:relative;display:flex;align-items:center;gap:22px;margin-top:18px;padding:15px 0;border-top:1px solid #e3ebe7;border-bottom:1px solid #e3ebe7;min-width:0}.destinationNav>span{flex-shrink:0;font-size:11px;font-weight:600;line-height:1.5;color:var(--ink)}.destinationNav:after{content:"";position:absolute;right:0;top:15px;bottom:15px;width:28px;pointer-events:none;background:linear-gradient(90deg,transparent,#fff)}

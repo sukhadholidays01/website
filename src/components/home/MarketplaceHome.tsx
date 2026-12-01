@@ -58,6 +58,21 @@ export function MarketplaceHome() {
     <div className={s.serviceDiscoveryContent}><div className={s.serviceDiscoveryTitle}><Icon size={20} aria-hidden="true"/><h3 id={`service-${service.icon}-title`}>{service.title}</h3></div><p>{service.note}</p><span id={`service-${service.icon}-cta`} className={s.serviceDiscoveryCta}>Explore {service.title==="Holiday Packages"?"holidays":service.title.toLowerCase()}<ArrowUpRight size={18} aria-hidden="true"/></span></div>
    </Link>})}</div>
   </div></section>
+  <section className={`${s.container} ${s.holidayPromo}`} aria-labelledby="holiday-promo-title">
+   <figure className={s.holidayPromoPhoto}>
+    <Image src="/images/holidays/bali-2.webp" alt="Forest-covered mountain ridges and tropical palms in East Bali, Indonesia" fill sizes="(max-width: 600px) calc(100vw - 32px), (max-width: 1000px) 220px, 320px" className={s.photo}/>
+    <figcaption>Photo: <a href="https://commons.wikimedia.org/wiki/File:Bali,_Forest,_Trees,_East_Bali,_Indonesia.jpg">Vyacheslav Argenberg</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · cropped</figcaption>
+   </figure>
+   <div className={s.holidayPromoBody}>
+    <div className={s.holidayPromoCopy}>
+     <p className={s.eyebrow}>HOLIDAY PACKAGES</p>
+     <h2 id="holiday-promo-title">Your next escape starts here.</h2>
+     <p className={s.holidayPromoBudget}><span>Plan your holiday budget</span><strong>₹9,999 – ₹1,00,000</strong></p>
+     <p className={s.holidayPromoNote}>Explore beautiful destinations. Your itinerary and final quote are confirmed by our team.</p>
+    </div>
+    <Link href="/holidays" className={s.primary}>Explore Packages <ArrowRight size={17} aria-hidden="true"/></Link>
+   </div>
+  </section>
   <section id="discover" className={`${s.section} ${s.discovery}`} aria-labelledby="discover-title"><div className={s.container}><div className={s.sectionTop}><div><p className={s.eyebrow}>A WORLD OF POSSIBILITIES</p><h2 id="discover-title" className={s.heading}>Where does your next story take you?</h2><p className={s.copy}>Sacred mornings, city lights, or a little time by the sea.</p></div><div className={s.segment} aria-label="Destination region">{(["india","world"] as const).map(r=><button key={r} aria-pressed={region===r} onClick={()=>setRegion(r)}>{r==="india"?<MapPin size={15}/>:<Compass size={15}/>} {r==="india"?"India":"World"}</button>)}</div></div><div className={s.carouselControls}><button type="button" aria-label="Previous destinations" disabled={edges.start} onClick={()=>scrollDestinations(-1)}><ChevronLeft size={19}/></button><button type="button" aria-label="Next destinations" disabled={edges.end} onClick={()=>scrollDestinations(1)}><ChevronRight size={19}/></button></div><div ref={carousel} className={s.discoveryStrip} aria-label={`${region=== "india"?"India":"World"} destinations`}>{shown.map(d=><Destination key={d.title} name={d.title} compact/>)}</div>
    <nav className={s.destinationNav} aria-label="Explore by destination"><span>Explore by destination</span><div className="home-inspiration-links">{destinationInspiration.filter(d=>d.scope===(region==="india"?"domestic":"international")).map(d=><Link key={d.id} href={"/holidays?destination="+encodeURIComponent(d.name)}>{d.name}</Link>)}</div></nav><div className={s.editorialTop}><div><p className={s.eyebrow}>GO SOMEWHERE THAT MOVES YOU</p><h3>Extraordinary places. Your kind of escape.</h3></div><Link href="/holidays" className={s.textLink}>All holiday ideas <ArrowRight size={17}/></Link></div><div className={s.editorial}>{(region==="india"?["Kerala","Ayodhya","Udaipur","Goa","Rishikesh"]:["Dubai","Bali","Singapore","Maldives","Switzerland"]).map((name,i)=><Destination key={name} name={name} className={s[`editorial${i}`]}/>)}</div>
   </div></section>
