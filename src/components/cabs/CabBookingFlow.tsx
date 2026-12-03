@@ -30,6 +30,7 @@ import {
 } from "@/lib/cab/types";
 import "./cab-live.css";
 import "./cab-planner.css";
+import "./cab-experience.css";
 import { PlacePicker } from "./PlacePicker";
 import Link from "next/link";
 import type { CabCatalogue, VehicleOption } from "@/lib/cab/models";
@@ -334,27 +335,27 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
   };
   const indicativeFare = quote?.fare || availableOptions.find(option => option.id === journey.vehicle)?.fare || (searchResult?.journey.vehicle === journey.vehicle ? searchResult.fare : undefined);
   return (
-    <div className="cab-live cb-booking cb-planner" data-booking-step={step}>
+    <div className="cab-live cb-booking cb-planner cab-experience" data-booking-step={step}>
       <div className="cb-container">
         <header className="cb-hero cb-cab-hero">
           <div className="cb-cab-hero-copy">
             <p className="cb-eyebrow">
-              <Car size={17} aria-hidden="true" /> SUKHAD HOLIDAYS / CAB JOURNEYS
+              <Car size={17} aria-hidden="true" /> PREMIUM INTERCITY CABS
             </p>
             <h1 ref={heading} tabIndex={-1}>
-              Your journey, <em>planned with care.</em>
+              Your journey.<em>Your way.</em>
             </h1>
             <p>
-              Plan your route, explore an estimate and request a quotation from our team.
+              Comfortable journeys, carefully planned by Sukhad Holidays. Tell us where you want to go. We’ll help with the details.
             </p>
             <div className="cb-cab-hero-actions">
-              {step === "journey" && <a href="#cab-journey-form" className="cb-btn cb-primary">Plan your cab journey <Navigation size={16} aria-hidden="true"/></a>}
+              {step === "journey" && <a href="#cab-journey-form" className="cb-btn cb-primary">Plan your cab journey</a>}
               <Link href="/cabs/track" className="cb-btn cb-existing-booking">Access an existing booking</Link>
             </div>
           </div>
           {step === "journey" && <figure className="cb-cab-hero-photo">
-            <Image src="/images/vehicles/sedan.webp" alt="White sedan outside a hotel entrance" fill sizes="(max-width: 600px) calc(100vw - 28px), (max-width: 900px) 40vw, 480px" className="cb-cab-photo" loading="eager"/>
-            <figcaption>Airport transfers. Outstation escapes. Your kind of journey.</figcaption>
+            <Image src="/images/cabs/intercity-hero.webp" alt="White premium sedan on a tree-lined driveway" fill sizes="(max-width: 700px) 100vw, 65vw" className="cb-cab-photo" preload/>
+            <figcaption><Car size={16} aria-hidden="true"/> A little more comfort. A world to explore.<small>Representative vehicle photography</small></figcaption>
           </figure>}
         </header>
         {!catalogue && !catalogueError && <p className="cb-loading" role="status">Preparing your journey planner...</p>}

@@ -37,7 +37,8 @@ const service = load('src/lib/cab/service');
 const operations = load('src/lib/cab/operations');
 await load('src/lib/cab/store').changeCabState(state => { state.operations.settings.enabledTripTypes = ['one-way', 'round-trip', 'airport', 'custom', 'multi-day', 'local']; const route = structuredClone(state.operations.routes[0]); route.id='isolated-hourly'; route.name='Isolated hourly package'; route.tripTypes=['local']; for(const fare of Object.values(route.fares)){fare.mode='hourly';fare.hourlyPackages=[{id:'isolated-four-hour',name:'Four hours',hours:4,includedKm:40,fare:500,extraKmRate:10}];} state.operations.routes.push(route); });
 const { cabPlaces } = load('src/data/cabPlaces');
-const folder = mapboxMode ? 'artifacts/cab-premium/mapbox' : 'artifacts/cab-premium';
+const stage2 = process.argv.includes('--stage2');
+const folder = stage2 ? 'artifacts/cab-stage2' : mapboxMode ? 'artifacts/cab-premium/mapbox' : 'artifacts/cab-premium';
 const origin = 'http://127.0.0.1:3141';
 const executable = process.env.CAB_TEST_CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 assert(executable, 'An existing Chrome/Edge installation is required');
@@ -79,8 +80,8 @@ try {
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') consoleErrors.push(message.params.args.map(arg => arg.value || arg.description || '').join(' '));
     if (message.method === 'Fetch.requestPaused') void (async () => {
       const { requestId, request } = message.params;
-      if (new URL(request.url).hostname === 'api.mapbox.com') {
-        // Deliberate image transport fixture; no billable/live Mapbox request.
+      if (new URL(request.url).hostname === 'api.mapbox.com' || (stage2 && new URL(request.url).hostname === 'tile.openstreetmap.org')) {
+        // Deliberate tile transport fixture; no live map-provider request.
         mapTiles++;
         await command('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lX8AAAAASUVORK5CYII=' });
         return;
@@ -142,7 +143,7 @@ try {
     checks.push(label + ': tablet/mobile layout without overflow');
   };
   await command('Runtime.enable'); await command('Page.enable');
-  await command('Fetch.enable', { patterns: [{ urlPattern: '*://*/api/*' }, ...(mapboxMode ? [{ urlPattern: 'https://api.mapbox.com/*' }] : [])] });
+  await command('Fetch.enable', { patterns: [{ urlPattern: '*://*/api/*' }, ...(mapboxMode || stage2 ? [{ urlPattern: 'https://api.mapbox.com/*' }] : []), ...(stage2 ? [{ urlPattern: 'https://tile.openstreetmap.org/*' }] : [])] });
   await command('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('sukhad-holidays-account-prompt-dismissed','true')}catch{}" });
   for (const width of [1440, 1024, 820, 390, 360]) {
     stage = 'responsive ' + width;
@@ -150,8 +151,9 @@ try {
     await navigate('/cabs'); await until('document.querySelectorAll(".cb-tabs button").length>=5', 'journey modes');
     assert(await evaluate('!!document.querySelector(".cb-map-empty") && !document.querySelector(".leaflet-container")'), 'No map coordinates are invented before selection');
     assert(await evaluate("document.querySelector('select[aria-label=\"Vehicle preference\"]').value===\"\" && [...document.querySelectorAll('.cb-place input')].every(i=>i.value===\"\")"),'No seeded vehicle or locations');
+    if (stage2) await until('document.querySelector(".cb-cab-photo")?.naturalWidth>0', 'Hero photograph loaded');
     await overflow(); await shot('journey-' + width);
-    assert(await evaluate('document.querySelector(".cb-main-card").getBoundingClientRect().top<700'), 'Planner appears promptly');
+    assert(await evaluate(`document.querySelector(".cb-main-card").getBoundingClientRect().top<${stage2 ? 950 : 700}`), 'Planner appears promptly');
     assert(await evaluate('[...document.querySelectorAll(".cb-tabs button")].filter(b=>b.getAttribute("aria-pressed")==="true").length===1'));
     checks.push('Planner, map, selected state and no overflow at ' + width);
   }
