@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useToastFeedback, useToast } from "@/components/notifications/ToastProvider";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import cabHeroPhoto from "../../../public/images/cabs/white-sedan-highway.webp";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
@@ -354,7 +355,7 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
             </div>
           </div>
           {step === "journey" && <figure className="cb-cab-hero-photo">
-            <Image src="/images/cabs/intercity-hero.webp" alt="White premium sedan on a tree-lined driveway" fill sizes="(max-width: 700px) 100vw, 65vw" className="cb-cab-photo" preload/>
+            <Image src={cabHeroPhoto} alt="White BMW luxury sedan driving on a highway, viewed from the front three-quarter angle" sizes="(max-width: 700px) 100vw, 55vw" className="cb-cab-photo" placeholder="blur" preload/>
             <figcaption><Car size={16} aria-hidden="true"/> A little more comfort. A world to explore.<small>Representative vehicle photography</small></figcaption>
           </figure>}
         </header>

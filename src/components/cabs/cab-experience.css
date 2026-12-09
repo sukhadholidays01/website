@@ -24,8 +24,8 @@
 .cab-experience .cb-existing-booking { color: #c3d8e8; border-color: transparent; font-size: 14px; }
 .cab-experience .cb-existing-booking:hover { color: white; background: #ffffff10; }
 .cab-experience .cb-cab-hero-photo { position: absolute; z-index: 0; width: 55%; height: 100%; inset: 0 -40px auto auto; border-radius: 0; background: var(--cab-navy); }
-.cab-experience .cb-cab-photo { object-fit: cover; object-position: 57% 66%; }
-.cab-experience .cb-cab-hero-photo::after { inset: 0; background: linear-gradient(90deg, #082c4c 0%, #082c4c70 12%, transparent 35%), linear-gradient(0deg, #082c4c 0%, transparent 35%, #082c4c30 100%); }
+.cab-experience .cb-cab-photo { position: absolute; left: 0; top: 56%; transform: translateY(-50%); width: 100%; height: auto; object-fit: contain; -webkit-mask-image: linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(0deg,transparent,#000 14%,#000 83%,transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(0deg,transparent,#000 14%,#000 83%,transparent); mask-composite: intersect; }
+.cab-experience .cb-cab-hero-photo::after { inset: 0; background: linear-gradient(90deg, #082c4c 0%, transparent 22%), linear-gradient(0deg, #082c4c 3%, transparent 30%, transparent 65%, #082c4c 95%), linear-gradient(#0d3b6030,#0d3b6010); }
 .cab-experience .cb-cab-hero-photo figcaption { display: none; }
 .cab-experience .cb-cab-hero-photo figcaption small { flex-basis: 100%; color: #bad0df; font-size: 12px; }
 .cab-experience[data-booking-step="journey"] .cb-layout { position: relative; grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -75,7 +75,7 @@
   .cab-experience .cb-cab-hero-actions { align-items: flex-start; flex-direction: column; gap: 5px; }
   .cab-experience .cb-travel-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .cab-experience .cb-cab-hero-copy > p:not(.cb-eyebrow) { max-width: 330px; }
-  .cab-experience .cb-cab-hero-photo::after { background: linear-gradient(90deg,#082c4c 0%,#082c4c70 15%,transparent 40%),linear-gradient(0deg,#082c4c 0%,transparent 40%); }
+  .cab-experience .cb-cab-hero-photo::after { background: linear-gradient(90deg,#082c4c 0%,transparent 20%),linear-gradient(0deg,#082c4c 5%,transparent 32%,transparent 62%,#082c4c 94%),linear-gradient(#0d3b6030,#0d3b6010); }
   .cab-experience .cb-tabs button { padding: 10px 12px; }
 }
 @media (max-width: 700px) {
@@ -90,8 +90,8 @@
   .cab-experience .cb-cab-hero-actions { margin-top: 16px; flex-direction: row; align-items: center; gap: 10px; }
   .cab-experience .cb-existing-booking { padding: 8px 0; min-height: 44px; }
   .cab-experience .cb-cab-hero-photo { width: calc(100% + 32px); right: -16px; top: auto; bottom: 0; height: 290px; }
-  .cab-experience .cb-cab-photo { object-position: 50% 62%; }
-  .cab-experience .cb-cab-hero-photo::after { background: linear-gradient(0deg,#082c4c 0%,#082c4c00 35%,#082c4c22 70%,#082c4c 100%); }
+  .cab-experience .cb-cab-photo { top: 55%; }
+  .cab-experience .cb-cab-hero-photo::after { background: linear-gradient(0deg,#082c4c 0%,transparent 25%,transparent 70%,#082c4c 100%),linear-gradient(90deg,#082c4c66,transparent 20%,transparent 85%,#082c4c66); }
   .cab-experience .cb-cab-hero-photo figcaption { bottom: 35px; right: 20px; padding: 8px 12px; font-size: 12px; }
   .cab-experience .cb-cab-hero-photo figcaption small { font-size: 12px; }
   .cab-experience .cb-main-card { padding: 22px 18px; border-radius: 18px; }

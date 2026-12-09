@@ -6,7 +6,8 @@ import path from 'node:path';
 import WebSocket from 'next/dist/compiled/ws/index.js';
 
 const baseline = process.argv.includes('--baseline');
-const folder = 'artifacts/cab-sections';
+const heroOnly = process.argv.includes('--hero');
+const folder = heroOnly ? 'artifacts/cab-hero-fix' : 'artifacts/cab-sections';
 const origin = 'http://127.0.0.1:3146';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 await mkdir(folder, { recursive: true });
@@ -96,16 +97,19 @@ try {
         assert.deepEqual(appearance(field), appearance(previous), 'Booking control styling unchanged: ' + width);
       });
       assert.equal(after.footer, prior.footer, 'Footer markup unchanged: ' + width);
+      if (!heroOnly) {
       assert(await evaluate('(() => { const route = document.querySelector("[data-cab-routes]"), footer = document.querySelector("footer"); return !!route.closest("main") && [...route.parentElement.children].filter(e => e.tagName !== "SCRIPT" && !e.hidden && getComputedStyle(e).display !== "none").at(-1) === route && route.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 1; })()'), 'Routes are the final visible content before site footer');
       assert(await evaluate('document.querySelectorAll("[data-cab-routes] a").length >= 4'), 'Featured, compact routes and custom CTA');
       assert(await evaluate('!document.querySelector("[data-cab-routes]").textContent.includes("₹")'), 'No invented prices');
       const grid = await evaluate('getComputedStyle(document.querySelector("[data-cab-routes] [class*=grid]")).gridTemplateColumns.split(" ").length');
       assert.equal(grid, width > 700 ? 2 : 1, 'Responsive featured/stacked composition');
+      }
+      if (heroOnly) assert(await evaluate('document.querySelector(".cb-cab-photo").currentSrc.includes("white-sedan-highway")'), 'Built hero uses the new bundled photograph');
     }
     await screenshot(`${baseline ? 'before' : 'after'}-${width}`);
-    if (!baseline) { await evaluate('document.querySelector("[data-cab-routes]").scrollIntoView()'); await screenshot(`routes-${width}`); }
+    if (!baseline && !heroOnly) { await evaluate('document.querySelector("[data-cab-routes]").scrollIntoView()'); await screenshot(`routes-${width}`); }
   }
-  if (!baseline) {
+  if (!baseline && !heroOnly) {
     await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     await navigate('/cabs');
     const hrefs = await evaluate('[...document.querySelectorAll("[data-cab-routes] a[href*=from]")].map(a=>a.getAttribute("href"))');
@@ -125,9 +129,15 @@ try {
     assert.equal(await readFile('src/components/cabs/CabBookingFlow.tsx', 'utf8'), await readFile(`${folder}/booking-before.txt`, 'utf8'), 'Booking component byte-for-byte unchanged');
     assert.equal(await readFile('src/components/layout/Footer.tsx', 'utf8'), await readFile(`${folder}/footer-before.txt`, 'utf8'), 'Footer source unchanged');
   }
+  if (!baseline && heroOnly) {
+    const normalize = source => source.replaceAll('\r\n', '\n').replace(/^import cabHeroPhoto[^\n]*\n/m, '').replace(/<Image[^>]*className="cb-cab-photo"[^>]*\/>/, '<HERO_PHOTO/>');
+    assert.equal(normalize(await readFile('src/components/cabs/CabBookingFlow.tsx', 'utf8')), normalize(await readFile(`${folder}/component-before.txt`, 'utf8')), 'Only hero import/image changed; booking and copy untouched');
+    const nonHeroStyles = source => source.replaceAll('\r\n', '\n').split('\n').filter(line => !line.includes('.cb-cab-photo') && !line.includes('.cb-cab-hero-photo::after')).join('\n');
+    assert.equal(nonHeroStyles(await readFile('src/components/cabs/cab-experience.css', 'utf8')), nonHeroStyles(await readFile(`${folder}/styles-before.txt`, 'utf8')), 'Every non-image CSS rule unchanged');
+  }
   assert.deepEqual(exceptions, [], 'No runtime exceptions'); assert.deepEqual(consoleErrors, [], 'No console errors'); assert.deepEqual(failedImages, [], 'No broken images');
   await writeFile(`${folder}/${baseline ? 'baseline' : 'final'}.json`, JSON.stringify(snapshots, null, 2));
-  await writeFile(`${folder}/${baseline ? 'baseline' : 'final'}-verification.json`, JSON.stringify({ passed: true, widths: Object.keys(snapshots), heroLoaded: true, bookingUnchanged: !baseline, routeNavigation: !baseline, exceptions, consoleErrors, failedImages, isolation: 'Real local Next.js rendering. Browser uses read-only production public catalogue response. No booking submission. No production writes.' }, null, 2));
-  console.log('PASS ' + (baseline ? 'baseline captured' : 'hero, route layout, CTA prefill, booking geometry/style comparison and unchanged footer') + ' at 1440/1024/820/390/360. No writes.');
+  await writeFile(`${folder}/${baseline ? 'baseline' : 'final'}-verification.json`, JSON.stringify({ passed: true, widths: Object.keys(snapshots), heroLoaded: true, bundledHero: !baseline && heroOnly, bookingUnchanged: !baseline, routeNavigation: !baseline && !heroOnly, exceptions, consoleErrors, failedImages, isolation: 'Real local Next.js rendering. Browser uses read-only production public catalogue response. No booking submission. No production writes.' }, null, 2));
+  console.log('PASS ' + (baseline ? 'baseline captured' : heroOnly ? 'bundled hero image, unchanged booking geometry/styles, copy and footer' : 'hero, route layout, CTA prefill, booking geometry/style comparison and unchanged footer') + ' at 1440/1024/820/390/360. No writes.');
 } catch (e) { console.error(e); process.exitCode = 1; }
 finally { ws?.close(); browser?.kill(); server.kill(); }
