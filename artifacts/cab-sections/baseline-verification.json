@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "widths": [
+    "360",
+    "390",
+    "820",
+    "1024",
+    "1440"
+  ],
+  "heroLoaded": true,
+  "bookingUnchanged": false,
+  "routeNavigation": false,
+  "exceptions": [],
+  "consoleErrors": [],
+  "failedImages": [],
+  "isolation": "Real local Next.js rendering. Browser uses read-only production public catalogue response. No booking submission. No production writes."
+}

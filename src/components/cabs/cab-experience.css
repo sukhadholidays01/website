@@ -23,10 +23,10 @@
 .cab-experience .cb-cab-hero-actions .cb-primary { background: transparent; border: 1px solid #6894ad; color: white; }
 .cab-experience .cb-existing-booking { color: #c3d8e8; border-color: transparent; font-size: 14px; }
 .cab-experience .cb-existing-booking:hover { color: white; background: #ffffff10; }
-.cab-experience .cb-cab-hero-photo { position: absolute; z-index: 0; width: 69%; height: 100%; inset: 0 -40px auto auto; border-radius: 0; background: var(--cab-navy); }
-.cab-experience .cb-cab-photo { object-fit: cover; object-position: 54% 60%; }
-.cab-experience .cb-cab-hero-photo::after { inset: 0; background: linear-gradient(90deg, #082c4c 0%, #082c4cbb 15%, #082c4c18 48%), linear-gradient(0deg, #082c4c 0%, #082c4c00 40%, #082c4c55 100%); }
-.cab-experience .cb-cab-hero-photo figcaption { left: auto; right: 35px; bottom: 85px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 290px; padding: 13px 16px; border: 1px solid #b5d9e345; border-radius: 12px; background: #082c4cdb; font-size: 14px; }
+.cab-experience .cb-cab-hero-photo { position: absolute; z-index: 0; width: 55%; height: 100%; inset: 0 -40px auto auto; border-radius: 0; background: var(--cab-navy); }
+.cab-experience .cb-cab-photo { object-fit: cover; object-position: 57% 66%; }
+.cab-experience .cb-cab-hero-photo::after { inset: 0; background: linear-gradient(90deg, #082c4c 0%, #082c4c70 12%, transparent 35%), linear-gradient(0deg, #082c4c 0%, transparent 35%, #082c4c30 100%); }
+.cab-experience .cb-cab-hero-photo figcaption { display: none; }
 .cab-experience .cb-cab-hero-photo figcaption small { flex-basis: 100%; color: #bad0df; font-size: 12px; }
 .cab-experience[data-booking-step="journey"] .cb-layout { position: relative; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .cab-experience .cb-main-card { border: 1px solid #dce7ef; border-radius: 22px; padding: 30px; box-shadow: 0 22px 55px #082c4c16; }
@@ -69,13 +69,13 @@
 .cab-experience .cb-cab-hero :is(a,button):focus-visible { outline-color: #6ee5ed; }
 @media (max-width: 1000px) {
   .cab-experience .cb-container { width: calc(100% - 48px); }
-  .cab-experience .cb-cab-hero-photo { right: -24px; width: 72%; }
+  .cab-experience .cb-cab-hero-photo { right: -24px; width: 55%; }
   .cab-experience .cb-cab-hero-copy { width: 57%; }
   .cab-experience .cb-cab-hero h1 { font-size: 64px; }
   .cab-experience .cb-cab-hero-actions { align-items: flex-start; flex-direction: column; gap: 5px; }
   .cab-experience .cb-travel-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .cab-experience .cb-cab-hero-copy > p:not(.cb-eyebrow) { max-width: 330px; }
-  .cab-experience .cb-cab-hero-photo::after { background: linear-gradient(90deg,#082c4c 0%,#082c4ce6 30%,#082c4c18 75%),linear-gradient(0deg,#082c4c 0%,#082c4c00 40%); }
+  .cab-experience .cb-cab-hero-photo::after { background: linear-gradient(90deg,#082c4c 0%,#082c4c70 15%,transparent 40%),linear-gradient(0deg,#082c4c 0%,transparent 40%); }
   .cab-experience .cb-tabs button { padding: 10px 12px; }
 }
 @media (max-width: 700px) {

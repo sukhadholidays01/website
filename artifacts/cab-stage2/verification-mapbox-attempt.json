@@ -1,0 +1,18 @@
+{
+  "stage": "Mapbox pickup/drop and pin confirmation",
+  "liveRoute": null,
+  "checks": [
+    "Planner, map, selected state and no overflow at 1440",
+    "Planner, map, selected state and no overflow at 1024",
+    "Planner, map, selected state and no overflow at 820",
+    "Planner, map, selected state and no overflow at 390",
+    "Planner, map, selected state and no overflow at 360"
+  ],
+  "runtimeErrors": [],
+  "consoleErrors": [],
+  "mapTiles": 0,
+  "pinConfirmations": 0,
+  "submittedModes": [],
+  "isolation": "Existing domain services in memory; API/auth/persistence and Mapbox image/geocoder transport fixtures. No real database, geocoder, email or payments.",
+  "passed": false
+}

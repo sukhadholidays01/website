@@ -1,5 +1,6 @@
 ﻿import type { Metadata } from "next";
 import { CabBookingFlow } from "@/components/cabs/CabBookingFlow";
+import { CabPopularRoutes } from "@/components/cabs/CabPopularRoutes";
 export const metadata: Metadata = {
   title: "Request a Cab | Sukhad Holidays",
   description:
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 export default async function CabsPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const params=await searchParams;
   const prefill=Object.fromEntries(['from','to','departure','return','tripType','travellers'].map(key=>[key,typeof params[key]==='string'?params[key].slice(0,100):'']));
-  return <CabBookingFlow prefill={prefill} />;
+  return <><CabBookingFlow prefill={prefill} /><CabPopularRoutes /></>;
 }
