@@ -123,12 +123,20 @@ export default function PrivacyPage() {
                 To make a privacy request or ask a question about this policy,
                 email{" "}
                 <a
-                  href="mailto:info@sukhadhholidays.in"
-                  className="font-medium text-brand-blue hover:underline"
-                >
-                  info@sukhadhholidays.in
-                </a>{" "}
-                or use our{" "}
+  href="mailto:info@sukhadhholidays.in"
+  className="font-medium text-brand-blue hover:underline"
+>
+  info@sukhadhholidays.in
+</a>{" "}
+or call us at{" "}
+<a
+  href="tel:+918009555377"
+  className="font-medium text-brand-blue hover:underline"
+>
+  +91 8009555377
+</a>{" "}
+or use our
+                
                 <Link
                   href="/contact"
                   className="font-medium text-brand-blue hover:underline"
