@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { serverModuleLoader } from './server-module-loader.mjs';
+process.env.NODE_ENV = 'development';
+process.env.CAB_STORAGE_MODE = 'memory';
+process.env.CAB_SESSION_SECRET = 'synthetic-api-signing-secret-at-least-32';
+process.env.CAB_SITE_ORIGIN = 'http://127.0.0.1:3141';
+process.env.CAB_GEOCODING_PROVIDER = 'geoapify';
+process.env.CAB_GEOAPIFY_SERVER_KEY = 'synthetic-private-api-sentinel';
+let fail = false;
+globalThis.fetch = async () => fail ? new Response('{}', { status: 503 }) : Response.json({ results: [{ formatted: 'Sector 62, Noida, India', city: 'Noida', country_code: 'in', country: 'India', lat: 28.63, lon: 77.37 }] });
+const load = serverModuleLoader();
+const api = load('src/app/api/cab/[...path]/route');
+const context = { params: Promise.resolve({ path: ['places'] }) };
+for (const mode of ['autocomplete', 'search']) {
+  const response = await api.GET(new Request(`http://127.0.0.1:3141/api/cab/places?q=Noida&mode=${mode}`), context);
+  assert.equal(response.status, 200);
+  assert(response.headers.get('cache-control').includes('no-store'));
+  const body = await response.json();
+  assert.equal(body.externalSearch, true); assert.equal(body.places.length, 1);
+  assert(!JSON.stringify(body).includes('synthetic-private-api-sentinel'));
+  load('src/lib/cab/maps').canonicalPlace(body.places[0]);
+  const adjusted = await api.POST(new Request('http://127.0.0.1:3141/api/cab/places', { method: 'POST', headers: { origin: process.env.CAB_SITE_ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ place: body.places[0], lat: 28.6354321, lon: 77.3754321 }) }), context);
+  assert.equal(adjusted.status, 200);
+  const pin = (await adjusted.json()).place;
+  assert.equal(pin.lat, 28.6354321); assert.equal(pin.lon, 77.3754321);
+  assert.equal(pin.locationV1.customerText, 'Noida');
+}
+const invalidMode = await api.GET(new Request('http://127.0.0.1:3141/api/cab/places?q=Noida&mode=invalid'), context); assert.equal(invalidMode.status, 400);
+const wrongOrigin = await api.POST(new Request('http://127.0.0.1:3141/api/cab/places', { method: 'POST', headers: { origin: 'https://untrusted.invalid' }, body: '{}' }), context); assert.equal(wrongOrigin.status, 403);
+fail = true;
+const failure = await api.GET(new Request('http://127.0.0.1:3141/api/cab/places?q=Noida'), context); assert.equal(failure.status, 503);
+assert(!JSON.stringify(await failure.json()).includes('apiKey'));
+console.log('PASS actual places API handlers: autocomplete/forward contract, signed reverse pin, exact coordinates, private no-store responses, provider failure, invalid mode and CSRF rejection. Synthetic provider transport; no database or external requests.');

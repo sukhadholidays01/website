@@ -14,6 +14,7 @@ export class CabError extends Error {
   constructor(
     message: string,
     public status = 400,
+    public retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -213,7 +214,7 @@ export function cabErrorResponse(error: unknown) {
     },
     {
       status: known ? error.status : 503,
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store", ...(known && error.retryAfterSeconds ? { "Retry-After": String(error.retryAfterSeconds) } : {}) },
     },
   );
 }

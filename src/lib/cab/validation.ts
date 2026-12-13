@@ -25,6 +25,11 @@ export const placeSchema = z.object({
   lat: z.number().min(6).max(38),
   lon: z.number().min(68).max(98),
   airport: z.boolean().optional(),
+  locationV1: z.object({
+    provider: z.literal("geoapify"), customerText: text(200), confirmed: z.boolean(),
+    resolution: z.enum(["selected", "reverse-geocoded", "address-needed"]),
+    enrichment: z.object({ label: text(), locality: text(100), district: text(100), state: text(100), postcode: text(20), country: text(100), countryCode: z.literal("in") }).optional(),
+  }).optional(),
 });
 // datetime-local is explicitly interpreted in India time on the server.
 export function indiaTime(value: string) {

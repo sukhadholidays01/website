@@ -23,6 +23,40 @@ process.env.CAB_ROUTING_PROVIDER = 'demo';
 process.env.CAB_EMAIL_MODE = 'preview';
 process.env.CAB_EMAIL_SEND_ENABLED = 'false';
 const mapboxMode = process.argv.includes('--mapbox');
+const geoapifyGeocoding = process.argv.includes('--geoapify-geocoding');
+const geoapifyRouting = process.argv.includes('--geoapify-routing');
+let routeFails = false, holdNextRoute = false, releaseOldRoute, routingCalls = 0;
+if (geoapifyRouting) {
+  assert(geoapifyGeocoding, 'Routing browser fixture requires --geoapify-geocoding');
+  process.env.CAB_ROUTING_PROVIDER = 'geoapify';
+}
+const addressMode = mapboxMode || geoapifyGeocoding;
+if (geoapifyGeocoding) {
+  process.env.CAB_GEOCODING_PROVIDER = 'geoapify';
+  process.env.CAB_GEOAPIFY_SERVER_KEY = 'synthetic-browser-geocoding';
+  process.env.NEXT_PUBLIC_CAB_MAPBOX_TOKEN = 'pk.synthetic-tile-browser-test';
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input);
+    if (url.hostname !== 'api.geoapify.com') return nativeFetch(input, init);
+    if (geoapifyRouting && url.pathname === '/v1/routing') {
+      routingCalls++;
+      if (holdNextRoute) { holdNextRoute = false; await new Promise(resolve => { releaseOldRoute = resolve; }); }
+      if (routeFails) return new Response('{}', { status: 503 });
+      const points = url.searchParams.get('waypoints').split('|').map(p => p.replace('lonlat:', '').split(',').map(Number));
+      return Response.json({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { distance: 220123.4, distance_units: 'meters', time: 14401 }, geometry: { type: 'MultiLineString', coordinates: [[points[0], [(points[0][0]+points[1][0])/2+.01,(points[0][1]+points[1][1])/2+.01], points[1]]] } }] });
+    }
+    const query = url.searchParams.get('text') || '';
+    if (query === 'Slow old') await new Promise(resolve => setTimeout(resolve, 1200));
+    if (query === 'Error test') return new Response('{}', { status: 503 });
+    return Response.json({ results: query === 'Empty test' ? [] : [{ formatted: 'Sector 62, Noida, India', name: query.startsWith('Fast') ? 'Fast new street' : 'Sector 62', city: 'Noida', state: 'Uttar Pradesh', country: 'India', country_code: 'in', lat: 28.627, lon: 77.365, result_type: 'suburb' }] });
+  };
+}
+const geoapifyTiles = process.argv.includes('--geoapify-tiles');
+if (process.argv.includes('--tile-stage1')) {
+  process.env.NEXT_PUBLIC_CAB_TILE_PROVIDER = geoapifyTiles ? 'geoapify' : 'mapbox';
+  if (geoapifyTiles) process.env.NEXT_PUBLIC_CAB_GEOAPIFY_KEY = 'synthetic-geoapify-browser-test';
+}
 process.env.CAB_SESSION_SECRET = 'isolated-browser-map-signing-secret';
 const mapboxFixture = { label: 'Sector 62, Noida, India', name: 'Sector 62', context: 'Noida, Uttar Pradesh, India', city: 'Noida', lat: 28.627, lon: 77.365, featureType: 'locality', accuracy: 'approximate', airport: false };
 if (mapboxMode) {
@@ -38,7 +72,7 @@ const operations = load('src/lib/cab/operations');
 await load('src/lib/cab/store').changeCabState(state => { state.operations.settings.enabledTripTypes = ['one-way', 'round-trip', 'airport', 'custom', 'multi-day', 'local']; const route = structuredClone(state.operations.routes[0]); route.id='isolated-hourly'; route.name='Isolated hourly package'; route.tripTypes=['local']; for(const fare of Object.values(route.fares)){fare.mode='hourly';fare.hourlyPackages=[{id:'isolated-four-hour',name:'Four hours',hours:4,includedKm:40,fare:500,extraKmRate:10}];} state.operations.routes.push(route); });
 const { cabPlaces } = load('src/data/cabPlaces');
 const stage2 = process.argv.includes('--stage2');
-const folder = stage2 ? 'artifacts/cab-stage2' : mapboxMode ? 'artifacts/cab-premium/mapbox' : 'artifacts/cab-premium';
+const folder = geoapifyRouting ? 'artifacts/geoapify-stage3/browser-geoapify' : process.argv.includes('--routing-stage3') ? 'artifacts/geoapify-stage3/browser-mapbox' : geoapifyGeocoding ? 'artifacts/geoapify-stage2/browser-geoapify' : process.argv.includes('--geocoding-stage2') ? 'artifacts/geoapify-stage2/browser-mapbox' : process.argv.includes('--tile-stage1') ? `artifacts/geoapify-stage1/browser-${geoapifyTiles ? 'geoapify' : 'mapbox'}` : process.argv.includes('--phase1e') ? 'artifacts/phase1e/browser' : stage2 ? 'artifacts/cab-stage2' : mapboxMode ? 'artifacts/cab-premium/mapbox' : 'artifacts/cab-premium';
 const origin = 'http://127.0.0.1:3141';
 const executable = process.env.CAB_TEST_CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 assert(executable, 'An existing Chrome/Edge installation is required');
@@ -80,7 +114,11 @@ try {
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') consoleErrors.push(message.params.args.map(arg => arg.value || arg.description || '').join(' '));
     if (message.method === 'Fetch.requestPaused') void (async () => {
       const { requestId, request } = message.params;
-      if (new URL(request.url).hostname === 'api.mapbox.com' || (stage2 && new URL(request.url).hostname === 'tile.openstreetmap.org')) {
+      if (new URL(request.url).hostname === 'api.mapbox.com' || new URL(request.url).hostname === 'maps.geoapify.com' || (stage2 && new URL(request.url).hostname === 'tile.openstreetmap.org')) {
+        if (process.argv.includes('--tile-stage1')) {
+          assert.equal(new URL(request.url).hostname, geoapifyTiles ? 'maps.geoapify.com' : 'api.mapbox.com', 'Only explicitly selected tile provider');
+          if (geoapifyTiles) assert.equal(request.headers.Referer || request.headers.referer, origin + '/', 'Tile request sends origin only');
+        }
         // Deliberate tile transport fixture; no live map-provider request.
         mapTiles++;
         await command('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lX8AAAAASUVORK5CYII=' });
@@ -91,16 +129,16 @@ try {
       try {
         const input = JSON.parse(request.postData || '{}');
         if (endpoint === 'catalogue') response = await operations.publicCatalogue();
-        else if (endpoint === 'search') { searchCalls++; response = await service.searchCabJourney(input); if(liveRoute && input.journey.origin.id===cabPlaces[0].id && input.journey.destination.id===cabPlaces[1].id && input.journey.tripType==='one-way') response.previewRoute=liveRoute; }
+        else if (endpoint === 'search') { searchCalls++; response = await service.searchCabJourney(input); if(liveRoute && input.journey.origin.id===cabPlaces[0].id && input.journey.destination.id===cabPlaces[1].id && (input.previewOnly || input.journey.tripType==='one-way')) { if(input.previewOnly) { response.route=liveRoute;response.warning=''; } else response.previewRoute=liveRoute; } }
         else if (endpoint === 'quote') response = await service.searchCabJourney(input);
-        else if (endpoint === 'places' && request.method === 'POST') { pinConfirmations++; response = { place: maps.confirmCabPin(input) }; }
+        else if (endpoint === 'places' && request.method === 'POST') { pinConfirmations++; response = { place: await maps.resolveCabPin(input) }; }
         else if (endpoint === 'places') {
           geocoderCalls++;
           const q = url.searchParams.get('q');
           if (mapboxMode && q === 'Slow old') await sleep(1200);
           if (mapboxMode && q === 'Error test') throw Error('Synthetic provider unavailable');
           // Keep the original listed-place keyboard scenario deterministic.
-          response = { places: q === 'Empty test' ? [] : mapboxMode && !q.includes('Lucknow') ? await maps.searchCabPlaces(q) : cabPlaces.filter(p => p.label.toLowerCase().includes(q.toLowerCase())), externalSearch: mapboxMode };
+          response = { places: q === 'Empty test' ? [] : addressMode && !q.includes('Lucknow') ? await maps.searchCabPlaces(q) : cabPlaces.filter(p => p.label.toLowerCase().includes(q.toLowerCase())), externalSearch: addressMode };
         }
         else if (endpoint === 'bookings') {
           assert.equal(request.method, 'POST');
@@ -132,7 +170,7 @@ try {
     await sleep(80);
   };
   const navigate = async route => { await command('Page.navigate', { url: origin + route }); await until('document.readyState==="complete"', route); };
-  const shot = async name => { await evaluate("document.querySelectorAll('.sh-toast button').forEach(b=>b.click()); document.activeElement?.blur()"); await sleep(100); const result = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }); await writeFile(folder + '/' + name + '.png', Buffer.from(result.data, 'base64')); };
+  const shot = async name => { await evaluate("document.querySelectorAll('.sh-toast button').forEach(b=>b.click()); document.activeElement?.blur()"); if (process.argv.includes('--no-screenshots')) return; await sleep(100); const result = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }); await writeFile(folder + '/' + name + '.png', Buffer.from(result.data, 'base64')); };
   const overflow = async () => assert(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), 'Horizontal overflow at ' + stage);
   const responsiveStage = async label => {
     for (const width of [820, 390, 360]) {
@@ -143,7 +181,7 @@ try {
     checks.push(label + ': tablet/mobile layout without overflow');
   };
   await command('Runtime.enable'); await command('Page.enable');
-  await command('Fetch.enable', { patterns: [{ urlPattern: '*://*/api/*' }, ...(mapboxMode || stage2 ? [{ urlPattern: 'https://api.mapbox.com/*' }] : []), ...(stage2 ? [{ urlPattern: 'https://tile.openstreetmap.org/*' }] : [])] });
+  await command('Fetch.enable', { patterns: [{ urlPattern: '*://*/api/*' }, { urlPattern: 'https://maps.geoapify.com/*' }, ...(addressMode || stage2 ? [{ urlPattern: 'https://api.mapbox.com/*' }] : []), ...(stage2 ? [{ urlPattern: 'https://tile.openstreetmap.org/*' }] : [])] });
   await command('Page.addScriptToEvaluateOnNewDocument', { source: "try{localStorage.setItem('sukhad-holidays-account-prompt-dismissed','true')}catch{}" });
   for (const width of [1440, 1024, 820, 390, 360]) {
     stage = 'responsive ' + width;
@@ -158,19 +196,18 @@ try {
     checks.push('Planner, map, selected state and no overflow at ' + width);
   }
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  if (mapboxMode) {
+  if (addressMode) {
     stage = 'Mapbox pickup/drop and pin confirmation';
     await navigate('/cabs'); await until('document.querySelectorAll(".cb-tabs button").length>=5', 'modes');
-    const before = geocoderCalls;
     await set('.cb-place input', 'Unselected draft'); await click('Preview route');
     await until('document.querySelector(".cb-alert")?.textContent.includes("Choose a suggested location")','Unselected query cannot submit previous location');
     await click('Custom route'); assert(await evaluate('document.querySelectorAll(".cb-location-control.is-editing").length===0'),'Journey mode resets location draft'); await click('One-way');
-    await set('.cb-place input', 'No'); await sleep(650); assert.equal(geocoderCalls, before, 'Three character minimum');
+    await set('.cb-place input', 'No'); const beforeShort = geocoderCalls; await sleep(650); assert.equal(geocoderCalls, beforeShort, 'Three character minimum');
     await set('.cb-place input', 'Empty test');
     await until('document.querySelector(".cb-place").textContent.includes("No matching address")', 'empty results fallback');
     await set('.cb-place input', 'Error test');
     await until('document.querySelector(".cb-place").textContent.includes("Address search is unavailable")', 'error fallback');
-    assert(await evaluate('document.querySelectorAll(".cb-place .cb-location-suggestions button").length>1'), 'Listed fallback still available');
+    assert(await evaluate('document.querySelectorAll(".cb-location-grid .cb-place:first-child .cb-location-suggestions button[role=option]").length===0'), 'No unrelated listed cities on provider failure');
     const failedCalls=geocoderCalls; await click('Retry address search'); await sleep(700); assert(geocoderCalls>failedCalls,'Explicit retry sends a new search');
     await set('.cb-place input', 'Slow old'); await sleep(600);
     await set('.cb-place input', 'Fast new');
@@ -181,24 +218,53 @@ try {
     await until('document.querySelector(".cb-location-suggestions button")?.textContent.includes("Sector 62")', 'Mapbox address suggestion');
     await evaluate('document.querySelector(".cb-location-suggestions button").click()');
     assert.equal(await evaluate('document.querySelector(".cb-place input").value'), mapboxFixture.label, 'Selected address displayed');
-    await until('document.querySelector(".cb-location-grid .cb-place").dataset.placeId.startsWith("mapbox-")', 'signed pickup selection');
+    await until(`document.querySelector(".cb-location-grid .cb-place").dataset.placeId.startsWith("${geoapifyGeocoding ? 'geoapify-v1-' : 'mapbox-'}")`, 'signed pickup selection');
     await set('.cb-location-grid .cb-place:last-child input', 'Noida street');
     await until('document.querySelector(".cb-location-grid .cb-place:last-child .cb-location-suggestions button")?.textContent.includes("Sector 62")', 'drop suggestions');
     await evaluate('document.querySelector(".cb-location-grid .cb-place:last-child .cb-location-suggestions button").click()');
-    await until('!!document.querySelector(".cb-mapbox-wordmark")', 'Mapbox attribution');
+    if (geoapifyTiles) {
+      await until('[...document.querySelectorAll(".leaflet-control-attribution a")].some(link=>link.href === "https://www.geoapify.com/")', 'Geoapify attribution');
+      assert(await evaluate('[...document.querySelectorAll(".leaflet-tile")].every(image=>image.referrerPolicy === "strict-origin")'));
+      assert(!(await evaluate('!!document.querySelector(".cb-mapbox-wordmark")')), 'Geoapify tiles never show Mapbox branding');
+      assert.equal((await fetch(origin + '/cabs')).headers.get('referrer-policy'), 'no-referrer');
+      checks.push('Geoapify tiles: strict-origin image policy, origin-only requests, attribution and unchanged global no-referrer; Mapbox-signed location IDs do not change provider');
+    } else await until('!!document.querySelector(".cb-mapbox-wordmark")', 'Mapbox attribution');
     await click('Adjust pickup pin'); await until('!!document.querySelector(".cb-confirm-pin")', 'draggable marker');
     await evaluate('document.querySelector(".cb-pin-controls fieldset details").open=true');
     await set('.cb-pin-controls input[min="6"]', '28.628');
     await set('.cb-pin-controls input[min="68"]', '77.366');
     await click('Confirm this pin');
-    await until('document.querySelector(".cb-location-grid .cb-place").dataset.placeId.startsWith("mapbox-pin-")', 'server signed adjusted pin');
+    await until(`document.querySelector(".cb-location-grid .cb-place").dataset.placeId.startsWith("${geoapifyGeocoding ? 'geoapify-pin-v1-' : 'mapbox-pin-'}")`, 'server signed adjusted pin');
     assert.equal(pinConfirmations, 1);
     await click('Adjust drop pin'); await until('!!document.querySelector(".cb-confirm-pin")','drop draggable marker');
     await set('.cb-pin-controls input[min="6"]', '28.630'); await set('.cb-pin-controls input[min="68"]','77.367'); await click('Confirm this pin');
-    await until('document.querySelector(".cb-location-grid .cb-place:last-child").dataset.placeId.startsWith("mapbox-pin-")','signed drop pin'); assert.equal(pinConfirmations,2);
+    await until(`document.querySelector(".cb-location-grid .cb-place:last-child").dataset.placeId.startsWith("${geoapifyGeocoding ? 'geoapify-pin-v1-' : 'mapbox-pin-'}")`,'signed drop pin'); assert.equal(pinConfirmations,2);
     await until('document.querySelectorAll(".cb-confirm-pin").length===0', 'pin editing finished');
+    if (geoapifyRouting) {
+      stage = 'Geoapify route failure and retry';
+      await until('document.querySelectorAll(".leaflet-overlay-pane path").length>0', 'Geoapify road geometry rendered');
+      assert(await evaluate('document.querySelector(".cb-map-credit").textContent.includes("Routing by Geoapify")'));
+      routeFails = true; await click('Preview route');
+      await until('!document.querySelector(".leaflet-overlay-pane path") && document.querySelector(".cb-aside").textContent.includes("unavailable")', 'failed route clears old geometry');
+      routeFails = false; await click('Preview route');
+      await until('!!document.querySelector(".leaflet-overlay-pane path")', 'explicit route retry');
+      stage = 'Geoapify held old route';
+      holdNextRoute = true; await click('Preview route');
+      for (let i=0;i<100&&!releaseOldRoute;i++) await sleep(50);
+      assert(releaseOldRoute, 'Old provider request is held');
+      assert(!(await evaluate('!!document.querySelector(".leaflet-overlay-pane path")')), 'Loading must not reveal an older quote route');
+      await set('.cb-place input', 'Noida Sector 62');
+      await until('document.querySelector(".cb-location-suggestions button[role=option]")?.textContent.includes("Sector 62")', 'new location while routing');
+      await evaluate('document.querySelector(".cb-location-suggestions button[role=option]").click()');
+      stage = 'Geoapify newer route while old route pending';
+      await click('Preview route'); await until('!!document.querySelector(".leaflet-overlay-pane path")', 'new route wins');
+      await sleep(300); const latestPath=await evaluate('document.querySelector(".leaflet-overlay-pane path").getAttribute("d")');
+      releaseOldRoute(); await sleep(500);
+      assert.equal(await evaluate('document.querySelector(".leaflet-overlay-pane path").getAttribute("d")'),latestPath,'Stale old route cannot replace latest geometry');
+      checks.push('Geoapify routing fixture: Leaflet geometry, attribution, failure clears old route, explicit retry, loading state and stale response protection');
+    }
     assert(mapTiles > 0, 'Mapbox tile transport requested');
-    checks.push('Mapbox pickup/drop, selected address display, min length, map attribution, pin adjustment and server signature');
+    checks.push((geoapifyGeocoding ? 'Geoapify' : 'Mapbox') + ' pickup/drop, selected address display, min length, map attribution, pin adjustment and server signature');
     await shot('mapbox-pin-confirmed');
   }
   const selectListed = async (selector, place) => {
@@ -223,7 +289,18 @@ try {
     const category = await evaluate("document.querySelector('select[aria-label=\"Vehicle preference\"]').options[1].value");
     await set('select[aria-label="Vehicle preference"]',category);
     if(mode === 'local') await set('select[aria-label="Hourly package"]','isolated-four-hour');
+    if(mode === 'local') {
+      await click('One-way'); await click('Local / hourly');
+      assert.equal(await evaluate(`document.querySelector('select[aria-label="Configured route"]').value`), 'isolated-hourly', 'Configured hourly route survives mode switching');
+      assert.equal(await evaluate(`document.querySelector('select[aria-label="Hourly package"]').value`), 'isolated-four-hour', 'Compatible hourly package survives mode switching');
+    }
     if (mode === 'one-way') {
+      await evaluate('document.querySelector(".cb-optional-details").open=true');
+      await set('.cb-optional-details input', 'Gate beside the main entrance');
+      await click('Round-trip'); await click('Multi-day travel'); await click('One-way');
+      assert.equal(await evaluate('document.querySelector(".cb-optional-details input").value'), 'Gate beside the main entrance', 'Optional entrance survives safe mode switching');
+      await set('.cb-optional-details input', '');
+      await evaluate('document.querySelector(".cb-optional-details").open=false');
       const before = await evaluate('[...document.querySelectorAll(".cb-location-grid .cb-place")].map(e=>e.dataset.placeId)');
       await click('Swap pickup and drop');
       assert.deepEqual(await evaluate('[...document.querySelectorAll(".cb-location-grid .cb-place")].map(e=>e.dataset.placeId)'), before.toReversed());
@@ -251,19 +328,19 @@ try {
       await overflow(); await shot('multi-day');
     }
     await setDateTime('departure', '2000-01-01T12:00');
-    await click('Preview route'); await until('document.querySelectorAll(".cb-inline-error").length>0', 'past date rejection');
+    await evaluate('document.querySelector("#cab-journey-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))'); await until('document.querySelectorAll(".cb-inline-error").length>0', 'past date rejection for fare exploration');
     await setDateTime('departure', departure);
     if (['round-trip', 'multi-day'].includes(mode)) {
       await setDateTime('return', departure);
-      await click('Preview route'); await until('document.querySelectorAll(".cb-inline-error").length>0', 'return date rejection');
+      await evaluate('document.querySelector("#cab-journey-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))'); await until('document.querySelectorAll(".cb-inline-error").length>0', 'return date rejection for fare exploration');
       await setDateTime('return', returnAt);
     }
     const count = searchCalls; await click('Preview route');
     await until('!document.querySelector("#cab-journey-form").getAttribute("aria-busy") || document.querySelector("#cab-journey-form").getAttribute("aria-busy")==="false"', 'route response');
     assert.equal(searchCalls, count + 1);
-    if (mode === 'one-way') { if(liveRoute) await until('document.querySelectorAll(".leaflet-overlay-pane path").length>0','actual road polyline rendered'); await sleep(800); await shot('route-preview'); await responsiveStage('route-preview'); }
+    if (mode === 'one-way') { if(liveRoute || geoapifyRouting) await until('document.querySelectorAll(".leaflet-overlay-pane path").length>0','provider road polyline rendered'); await sleep(800); await shot('route-preview'); await responsiveStage('route-preview'); }
     await click('Explore vehicles & fares'); await until('!!document.querySelector(".cb-vehicle-grid")', 'vehicles');
-    assert.equal(searchCalls, count + 1, 'Preview reused for unchanged immediate search');
+    assert.equal(searchCalls, count + 2, 'Fare exploration performs full validation independently from location-only preview');
     await overflow(); if (mode === 'one-way') { await shot('vehicles'); await responsiveStage('vehicles'); }
     await until('[...document.images].filter(e=>e.closest(".cb-vehicle")).every(e=>e.complete)', 'vehicle images loaded');
     assert(await evaluate('[...document.images].filter(e=>e.closest(".cb-vehicle")).every(e=>e.naturalWidth>0)'), 'Vehicle images');
@@ -291,12 +368,13 @@ try {
   }
   assert.equal(errors.length, 0, errors.join('\n'));
   assert.equal(consoleErrors.length, 0, consoleErrors.join('\n'));
+  if (geoapifyRouting) assert(routingCalls > 0, 'Geoapify adapter transport was exercised');
   console.log('PASS ' + checks.length + ' browser groups. Guest auth/session and persistence are test boundaries; no live booking was made.');
 } catch (error) {
   console.error('FAIL', stage, error.message);
-  if (evaluate) console.error(await evaluate('({step:document.querySelector("[data-booking-step]")?.dataset.bookingStep,alert:document.querySelector(".cb-alert")?.textContent})').catch(() => ({})));
+  if (evaluate) console.error(await evaluate('({step:document.querySelector("[data-booking-step]")?.dataset.bookingStep,alert:document.querySelector(".cb-alert")?.textContent,status:document.querySelector(".cb-preview-status")?.textContent,buttons:[...document.querySelectorAll(".cb-journey-actions button")].map(b=>({text:b.textContent,disabled:b.disabled}))})').catch(() => ({})));
   process.exitCode = 1;
 } finally {
-  await writeFile(folder + '/verification.json', JSON.stringify({ stage, liveRoute:liveRoute?{source:liveRoute.source,distanceKm:liveRoute.distanceKm,durationMinutes:liveRoute.durationMinutes,geometryPoints:liveRoute.geometry.length}:null, checks, runtimeErrors: errors, consoleErrors, mapTiles, pinConfirmations, submittedModes: requests.map(r => r.journey.tripType), isolation: liveRoute ? 'One actual configured Mapbox road route; booking/domain services in memory, API/auth/persistence fixtures. No real database, geocoder, email or payments.' : 'Existing domain services in memory; API/auth/persistence and Mapbox image/geocoder transport fixtures. No real database, geocoder, email or payments.', passed: !process.exitCode }, null, 2));
+  await writeFile(folder + '/verification.json', JSON.stringify({ stage, liveRoute:liveRoute?{source:liveRoute.source,distanceKm:liveRoute.distanceKm,durationMinutes:liveRoute.durationMinutes,geometryPoints:liveRoute.geometry.length}:null, checks, runtimeErrors: errors, consoleErrors, mapTiles, pinConfirmations, submittedModes: requests.map(r => r.journey.tripType), isolation: liveRoute ? 'One actual configured Mapbox road route; booking/domain services in memory, API/auth/persistence fixtures. No real database, geocoder, email or payments.' : 'Existing domain services in memory; API/auth/persistence and tile/geocoder transport fixtures. No real database, geocoder, email or payments.', passed: !process.exitCode }, null, 2));
   ws?.close(); browser?.kill(); server.kill();
 }

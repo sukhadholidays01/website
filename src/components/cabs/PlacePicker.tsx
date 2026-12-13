@@ -41,7 +41,7 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
         .catch(error => {
           if (controller.signal.aborted || current !== revision.current) return;
           setFailed(true); setResults([]);
-          setMessage(error instanceof Error && error.message.toLowerCase().includes("busy")
+          setMessage(error instanceof Error && error.message.startsWith("Address search ")
             ? error.message
             : "Address search is unavailable. Retry, or choose a listed location and adjust its pin.");
         })
@@ -52,7 +52,7 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
   const listed = cabPlaces.filter(p => airport ? p.airport : !p.airport);
   const local = listed.filter(p => !editing || !query || `${p.label} ${p.city}`.toLowerCase().includes(query.toLowerCase()));
   const options = [...results, ...local.filter(p => !results.some(r => r.id === p.id))].slice(0, 8);
-  const visible = failed ? [...options, ...listed.filter(p => !options.some(r => r.id === p.id))].slice(0, 8) : options;
+  const visible = options;
   function choose(place: CabPlace) {
     revision.current++; onChange(place); onPendingChange?.(false); setEditing(false);
     setQuery(""); setResults([]); setShowResults(false); setBusy(false); setMessage(""); setFailed(false);
@@ -61,7 +61,7 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
   }
   function dismiss() {
     revision.current++; setShowResults(false); setBusy(false); setEditing(false); setQuery("");
-    setMessage(""); setFailed(false); onPendingChange?.(false);
+    setMessage(""); setResults([]); setFailed(false); onPendingChange?.(false);
     searchField.current?.setCustomValidity("");
   }
   return <div className="cb-place" data-place-id={value.id} onBlur={event => {
@@ -79,7 +79,7 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
         onKeyDown={event => {
           if (event.key === "ArrowDown") { event.preventDefault(); setShowResults(true); resultList.current?.querySelector("button")?.focus(); }
           if (event.key === "Escape") { event.preventDefault(); dismiss(); }
-          if (event.key === "Enter") { event.preventDefault(); if (showResults && visible.length) choose(visible[0]); else if (editing && query.trim().length >= 3) { setShowResults(true); setRetry(n => n + 1); } }
+          if (event.key === "Enter") { event.preventDefault(); if (editing && query.trim().length >= 3) { setShowResults(true); setRetry(n => n + 1); } }
         }} placeholder={airport ? "Search airport" : "City, street or locality"}/>
       {editing || !selected ? <Search size={17} aria-hidden="true"/> : <Check size={17} className="cb-location-check" aria-label="Selected location"/>}
     </div>
@@ -92,12 +92,13 @@ export function PlacePicker({ label, value, onChange, airport = false, proximity
       }}>
       {busy && <li className="cb-search-status" role="status">Searching addresses…</li>}
       {visible.map(place => <li key={place.id} role="presentation"><button type="button" role="option" aria-selected={value.id === place.id} onClick={() => choose(place)}>
-        <MapPin size={16} aria-hidden="true"/><span><strong>{place.name || place.label}</strong><small>{place.context || place.city}{place.airport ? " · Airport" : ""}</small></span>
+        <MapPin size={16} aria-hidden="true"/><span><strong>{place.name || place.label}</strong><small>{place.context || place.city}{place.airport ? " · Airport" : ["address", "secondary_address"].includes(place.featureType || "") ? " · Address" : place.featureType === "street" ? " · Street" : ["locality", "neighborhood"].includes(place.featureType || "") ? " · Locality" : " · Area / city"}</small></span>
       </button></li>)}
       {editing && query.trim().length < 3 && <li className="cb-search-status">Type at least 3 characters to search addresses.</li>}
       {message && <li id={suggestions + "-message"} className="cb-search-status" role="status">{message}</li>}
       {(failed || (message && !busy)) && <li><button type="button" onClick={() => { setRetry(n => n + 1); setShowResults(true); }}>Retry address search</button></li>}
       {editing && <li><button type="button" onClick={dismiss}>{selected ? `Keep ${value.label}` : "Cancel search"}</button></li>}
     </ul>
+    {(value.locationV1 || results.some(place => place.locationV1)) && <small>Address data: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a> / <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></small>}
   </div>;
 }

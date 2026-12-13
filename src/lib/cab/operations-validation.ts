@@ -64,7 +64,7 @@ export const managedRouteSchema = z
     durationMinutes: amount.nullable(),
     returnDistanceKm: amount.nullable(),
     returnDurationMinutes: amount.nullable(),
-    distanceSource: z.enum(["unverified", "demo", "osrm", "mapbox"]),
+    distanceSource: z.enum(["unverified", "demo", "osrm", "mapbox", "geoapify"]),
     billableKm: amount.nullable(),
     defaultMode: z.enum(["manual", "automatic", "hybrid", "hourly"]),
     fares: z.partialRecord(vehicleSchema, farePolicySchema),

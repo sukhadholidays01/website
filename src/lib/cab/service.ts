@@ -16,14 +16,14 @@ import {
 } from "./store";
 import { CabError, equal, hash } from "./security";
 import { canonicalPlace, lookupCabRoute } from "./maps";
-import { routingProvider } from "./routing";
+import { roadLeg, routingProvider } from "./routing";
 import { calculateCabFare } from "./fare";
 import { calculateConfiguredFare } from "./pricing";
 import { fleetOptions, matchManagedRoute } from "./operations";
 import { assertAssignment } from "./assignments";
 import { queueCabEmail } from "./notifications";
 import { auditCab } from "./tracking";
-import { customerSchema, indiaTime, journeySchema, vehicleSchema } from "./validation";
+import { customerSchema, indiaTime, journeySchema, vehicleSchema, placeSchema } from "./validation";
 import {
   cabBalance,
   cabVehicles,
@@ -241,6 +241,22 @@ export async function prepareJourney(input: unknown) {
   };
 }
 export async function searchCabJourney(input: unknown) {
+  const preview = z.object({ previewOnly: z.literal(true), journey: z.object({ origin: placeSchema, destination: placeSchema, itinerary: z.object({ stops: z.array(z.object({ place: placeSchema })).max(12) }).optional() }) }).safeParse(input);
+  if (preview.success) {
+    const state = await readCabState();
+    const resolve = (place: CabJourney["origin"]) => state.operations.routes.flatMap(r => [r.origin, r.destination]).find(p => p.id === place.id) || canonicalPlace(place);
+    const points = [resolve(preview.data.journey.origin), ...(preview.data.journey.itinerary?.stops.map(s => resolve(s.place)) || []), resolve(preview.data.journey.destination)];
+    if (routingProvider().name === "demo") return { route: null, warning: "Road preview is unavailable. Your selected map locations remain available." };
+    let route: CabRoute | null = null;
+    try {
+      for (let index = 1; index < points.length; index++) {
+        if (points[index - 1].lat === points[index].lat && points[index - 1].lon === points[index].lon) continue;
+        const leg = await roadLeg(points[index - 1], points[index]);
+        route = route ? { ...leg, distanceKm: route.distanceKm + leg.distanceKm, durationMinutes: route.durationMinutes + leg.durationMinutes, geometry: [...route.geometry, ...leg.geometry] } : leg;
+      }
+      return { route, warning: route ? "" : "Choose different pickup and drop locations to preview a road route." };
+    } catch { return { route: null, warning: "Road preview is unavailable. Retry in a moment; you can still request a quotation." }; }
+  }
   const body = z
     .object({ journey: journeySchema })
     .parse(input);

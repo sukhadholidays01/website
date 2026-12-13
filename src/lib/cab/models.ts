@@ -40,7 +40,7 @@ export interface ManagedRoute {
   durationMinutes: number | null;
   returnDistanceKm: number | null;
   returnDurationMinutes: number | null;
-  distanceSource: "demo" | "osrm" | "mapbox" | "unverified";
+  distanceSource: "demo" | "osrm" | "mapbox" | "geoapify" | "unverified";
   billableKm: number | null;
   defaultMode: FareMode;
   fares: Partial<Record<CabVehicle, FarePolicy>>;

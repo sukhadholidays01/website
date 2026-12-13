@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { CabPlace, CabRoute } from "@/lib/cab/types";
+import { cabTileConfig } from "@/lib/cab/tile-config.mjs";
 import "leaflet/dist/leaflet.css";
 import "./cab-map.css";
 // Keep the existing provider wordmark in the bundle; no separately deployed public asset.
@@ -11,7 +12,6 @@ export function CabMap({
   route,
   driver,
   stops = [],
-  useMapbox = false,
   focusPlace,
   onConfirmPin,
 }: {
@@ -20,7 +20,6 @@ export function CabMap({
   route?: CabRoute | null;
   driver?: { lat: number; lon: number; at: string } | null;
   stops?: CabPlace[];
-  useMapbox?: boolean;
   focusPlace?: CabPlace;
   onConfirmPin?: (target: "origin" | "destination", coordinates: { lat: number; lon: number }) => Promise<void>;
 }) {
@@ -31,12 +30,11 @@ export function CabMap({
   const [draft, setDraft] = useState<{ lat: number; lon: number }>();
   const [savingPin, setSavingPin] = useState(false);
   const pinMarker = useRef<import("leaflet").Marker | null>(null);
-  const publicToken = process.env.NEXT_PUBLIC_CAB_MAPBOX_TOKEN || "";
-  const mapbox = origin.id.startsWith("mapbox-") || destination.id.startsWith("mapbox-") || stops.some(p => p.id.startsWith("mapbox-")) || (useMapbox && publicToken.startsWith("pk."));
+  const tileDefinition = JSON.stringify(cabTileConfig({ provider: process.env.NEXT_PUBLIC_CAB_TILE_PROVIDER, mapboxToken: process.env.NEXT_PUBLIC_CAB_MAPBOX_TOKEN, geoapifyKey: process.env.NEXT_PUBLIC_CAB_GEOAPIFY_KEY }));
   const instance = useRef<import("leaflet").Map | null>(null);
   const driverMarker = useRef<import("leaflet").CircleMarker | null>(null);
   const latestDriver = useRef(driver);
-  const mapDefinition = JSON.stringify({ origin, destination, route, stops, mapbox, focusPlace, editing });
+  const mapDefinition = JSON.stringify({ origin, destination, route, stops, focusPlace, editing });
   const validPin = (p: { lat: number; lon: number }) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.lat >= 6 && p.lat <= 38 && p.lon >= 68 && p.lon <= 98;
   function moveDraft(p: { lat: number; lon: number }) { setDraft(p); if (validPin(p)) pinMarker.current?.setLatLng([p.lat, p.lon]); }
   const recenter = () => {
@@ -56,7 +54,9 @@ export function CabMap({
     });
   }, [driver, ready]);
   useEffect(() => {
-    const { origin, destination, route, stops, mapbox, focusPlace, editing } = JSON.parse(mapDefinition) as { origin: CabPlace; destination: CabPlace; route?: CabRoute | null; stops: CabPlace[]; mapbox: boolean; focusPlace?: CabPlace; editing: "origin" | "destination" | null };
+    const { origin, destination, route, stops, editing } = JSON.parse(mapDefinition) as { origin: CabPlace; destination: CabPlace; route?: CabRoute | null; stops: CabPlace[]; focusPlace?: CabPlace; editing: "origin" | "destination" | null };
+    const tiles = JSON.parse(tileDefinition) as ReturnType<typeof cabTileConfig>;
+    const mapbox = tiles.provider === "mapbox";
     let disposed = false;
     let map: import("leaflet").Map | undefined;
     void import("leaflet")
@@ -67,20 +67,12 @@ export function CabMap({
         instance.current = map;
         const location = latestDriver.current;
         if (location) driverMarker.current = L.circleMarker([location.lat, location.lon], { radius: 10, color: "#fff", weight: 3, fillColor: "#0b3766", fillOpacity: 1 }).addTo(map).bindTooltip("Assigned driver · last received GPS position");
-        if (mapbox && !/^pk\.[A-Za-z0-9._-]+$/.test(publicToken)) throw Error("Public map token unavailable");
-        L.tileLayer(
-          mapbox ? `https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/{z}/{x}/{y}?access_token=${encodeURIComponent(publicToken)}` : process.env.NEXT_PUBLIC_CAB_TILE_URL ||
-            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          {
-            maxZoom: 19,
-            ...(mapbox ? { tileSize: 512, zoomOffset: -1 } : {}),
-            referrerPolicy: "strict-origin-when-cross-origin",
-            attribution:
-              mapbox ? '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/">Improve this map</a>' : process.env.NEXT_PUBLIC_CAB_TILE_ATTRIBUTION ||
-              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-          },
-        ).on("tileerror", () => setError("Map tiles are unavailable. Booking and GPS details remain available.")).addTo(map);
-        if (mapbox) {
+        if (tiles.error) setError(tiles.error);
+        else L.tileLayer(tiles.url, {
+          maxZoom: 19, tileSize: tiles.tileSize, zoomOffset: tiles.zoomOffset,
+          referrerPolicy: tiles.referrerPolicy as "strict-origin" | "strict-origin-when-cross-origin", attribution: tiles.attribution,
+        }).on("tileerror", () => setError("Map tiles are unavailable. Your journey details remain available. Please retry later.")).addTo(map);
+        if (mapbox && !tiles.error) {
           const logo = new L.Control({ position: "bottomleft" });
           logo.onAdd = () => {
             const element = L.DomUtil.create("div", "cb-mapbox-wordmark");
@@ -116,7 +108,6 @@ export function CabMap({
             maxZoom: 12,
             animate: false,
           });
-        if (focusPlace && !route?.geometry.length) map.setView([focusPlace.lat, focusPlace.lon], 16, { animate: false });
         if (editing) {
           const place = editing === "origin" ? origin : destination;
           const marker = L.marker([place.lat, place.lon], { draggable: true, icon: L.divIcon({ className: "cb-confirm-pin", html: '<span aria-hidden="true">●</span>', iconSize: [36, 36], iconAnchor: [18, 18] }) }).addTo(map).bindTooltip("Drag to your entrance");
@@ -125,7 +116,15 @@ export function CabMap({
           map.on("click", event => { marker.setLatLng(event.latlng); setDraft({ lat: event.latlng.lat, lon: event.latlng.lng }); });
           map.setView([place.lat, place.lon], 17, { animate: false });
         }
-        const resize = new ResizeObserver(() => { if (!disposed) map?.invalidateSize(); });
+        const resize = new ResizeObserver(() => {
+          if (disposed || !map) return;
+          map.invalidateSize();
+          if (!editing) {
+            const points: L.LatLngTuple[] = [start, ...stops.map((place): L.LatLngTuple => [place.lat, place.lon]), end];
+            if (route?.source !== "demo") points.push(...(route?.geometry || []).map(([lon, lat]): L.LatLngTuple => [lat, lon]));
+            map.fitBounds(L.latLngBounds(points), { padding: [35, 35], maxZoom: 14, animate: false });
+          }
+        });
         setReady(true);
         resize.observe(container.current);
         map.on("unload", () => resize.disconnect());
@@ -143,10 +142,10 @@ export function CabMap({
       driverMarker.current = null;
       pinMarker.current = null;
     };
-  }, [mapDefinition, publicToken]);
+  }, [mapDefinition, tileDefinition]);
   return (
     <div className="cb-map-wrap">
-      <div className="cb-map-toolbar"><span>{ready ? driver ? "Trip map" : "Route preview · not live tracking" : "Loading map…"}</span><button type="button" className="cb-btn" onClick={recenter} disabled={!ready}>Recenter</button></div>
+      <div className="cb-map-toolbar"><span>{error ? "Map unavailable" : ready ? driver ? "Trip map" : "Route preview · not live tracking" : "Loading map…"}</span><button type="button" className="cb-btn" onClick={recenter} disabled={!ready}>Recenter</button></div>
       <div
         className="cb-map"
         ref={container}
@@ -158,13 +157,14 @@ export function CabMap({
         <p className="cb-note">A: Pickup / B: Drop-off. Adjust the pins to your entrance if needed.</p>
         <div className="cb-actions">{(["origin", "destination"] as const).map(target => <button key={target} type="button" className="cb-btn" disabled={savingPin} onClick={() => { setError(""); setEditing(target); const place = target === "origin" ? origin : destination; moveDraft({ lat: place.lat, lon: place.lon }); }}>{target === "origin" ? "Adjust pickup pin" : "Adjust drop pin"}</button>)}</div>
         {editing && draft && <fieldset disabled={savingPin}><legend>{editing === "origin" ? "Pickup" : "Drop"}: {editing === "origin" ? origin.label : destination.label}</legend>
-          <p className="cb-note">Drag the marker or tap the map at the entrance. The address label stays unchanged; the adjusted pin is your chosen point.</p>
+          <p className="cb-note">Drag the marker or tap your entrance, then confirm. We’ll look up the address for your chosen point. If unavailable, add entrance instructions.</p>
           <details><summary>Adjust coordinates manually</summary><div className="cb-fields"><label>Pin latitude<input type="number" step="any" min="6" max="38" value={Number.isFinite(draft.lat) ? draft.lat : ""} onChange={event => moveDraft({ ...draft, lat: event.target.value === "" ? NaN : Number(event.target.value) })} /></label><label>Pin longitude<input type="number" step="any" min="68" max="98" value={Number.isFinite(draft.lon) ? draft.lon : ""} onChange={event => moveDraft({ ...draft, lon: event.target.value === "" ? NaN : Number(event.target.value) })} /></label></div></details>
           <div className="cb-actions"><button type="button" className="cb-btn cb-primary" disabled={!validPin(draft)} onClick={async () => { setSavingPin(true); setError(""); try { await onConfirmPin(editing, draft); setEditing(null); } catch { setError("Could not confirm this pin. Retry or keep the selected location and enter your exact address."); } finally { setSavingPin(false); } }}>{savingPin ? "Confirming pin…" : "Confirm this pin"}</button><button type="button" className="cb-btn" onClick={() => setEditing(null)}>Cancel pin adjustment</button></div>
         </fieldset>}
       </div>}
       <p className="cb-map-credit">
-        Routing: {route?.source || "not requested"}
+        {route?.source === "geoapify" && <><a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Routing by Geoapify</a> · </>}
+        {route?.source !== "demo" && route?.geometry.length ? "Road route estimate" : "Selected locations · road route not shown"}
         {route?.source === "demo" ? " · development estimate" : ""} · Map data:{" "}
         <a
           href="https://www.openstreetmap.org/copyright"

@@ -133,6 +133,9 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
   const [quote, setQuote] = useState<Quote>();
   const [selectedLocation, setSelectedLocation] = useState<CabJourney["origin"]>();
   const [searchResult, setSearchResult] = useState<Quote>();
+  const [roadPreview, setRoadPreview] = useState<{ route: CabRoute | null; warning: string }>();
+  const previewRevision = useRef(0);
+  const journeyDrafts = useRef<Partial<Record<CabTripType, JourneyDraft>>>({});
   const [catalogue, setCatalogue] = useState<CabCatalogue>();
   const [catalogueError, setCatalogueError] = useState("");
   const [today, setToday] = useState("");
@@ -185,11 +188,14 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
   };
   const change = (patch: Partial<JourneyDraft>) => {
     journeyRevision.current++;
+    previewRevision.current++;
+    setRoadPreview(undefined);
+    setBusy(false);
     previewRequest.current = undefined;
     setJourney((j) => ({
       ...j,
       ...patch,
-      ...("origin" in patch || "destination" in patch ? { routeId: "" } : {}),
+      ...(("origin" in patch || "destination" in patch) && !("routeId" in patch) ? { routeId: "" } : {}),
     }));
     setQuote(undefined);
     if (Object.keys(patch).some((key) => key !== "vehicle"))
@@ -198,14 +204,28 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
     setError("");
   };
   function trip(type: CabTripType) {
+    journeyDrafts.current[journey.tripType] = journey;
+    const saved = journeyDrafts.current[type];
+    if (saved) {
+      change({
+        ...saved, departure: journey.departure, passengers: journey.passengers, vehicle: journey.vehicle, luggage: journey.luggage,
+        routeId: saved.routeId || "",
+        returnAt: type === "round-trip" || type === "multi-day" ? saved.returnAt : "",
+        flightNumber: type === "airport" ? saved.flightNumber : "",
+        itinerary: type === "multi-day" ? saved.itinerary || { stops: [], requirements: "" } : undefined,
+        packageId: type === "local" && saved.vehicle === journey.vehicle ? saved.packageId : "",
+        durationHours: type === "local" && saved.vehicle === journey.vehicle ? saved.durationHours : undefined,
+      });
+      return;
+    }
     change({
       tripType: type,
       origin: type === "airport" || type === "local" || journey.origin.airport ? emptyPlace() : journey.origin,
       destination: type === "airport" || type === "local" || journey.destination.airport ? emptyPlace() : journey.destination,
       airportDirection: "pickup",
-      pickupAddress: "",
-      dropAddress: "",
-      returnAt: "",
+      pickupAddress: type === "airport" || type === "local" || journey.origin.airport ? "" : journey.pickupAddress,
+      dropAddress: type === "airport" || type === "local" || journey.destination.airport ? "" : journey.dropAddress,
+      returnAt: type === "round-trip" || type === "multi-day" ? journey.returnAt : "",
       routeId: "",
       packageId: "",
       durationHours: undefined,
@@ -232,6 +252,10 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
     }
   }
   async function searchJourney(previewOnly = false) {
+    if (previewOnly) {
+      if (pendingLocations.origin || pendingLocations.destination || document.querySelector("#cab-journey-form .cb-place input:invalid")) { setError("Choose a suggested location before previewing the route."); return; }
+      await previewRoad(journey); return;
+    }
     if (pendingLocations.origin || pendingLocations.destination || document.querySelector("#cab-journey-form .cb-place input:invalid")) { setError("Choose a suggested location or keep your previous selection before continuing."); return; }
     const revision = journeyRevision.current;
     setBusy(true);
@@ -275,6 +299,16 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
     } finally {
       setBusy(false);
     }
+  }
+  async function previewRoad(draft: JourneyDraft) {
+    if (!draft.origin.id || !draft.destination.id) { setError("Choose pickup and drop locations from the suggestions first."); return; }
+    const revision = ++previewRevision.current;
+    setBusy(true); setError(""); setRoadPreview({ route: null, warning: "" });
+    try {
+      const result = await cabApi<{ route: CabRoute | null; warning: string }>("search", { method: "POST", body: { previewOnly: true, journey: { origin: draft.origin, destination: draft.destination, ...(draft.tripType === "multi-day" && draft.itinerary ? { itinerary: draft.itinerary } : {}) } } });
+      if (revision === previewRevision.current) setRoadPreview(result);
+    } catch { if (revision === previewRevision.current) setRoadPreview({ route: null, warning: "Road preview is unavailable. Please retry." }); }
+    finally { if (revision === previewRevision.current) setBusy(false); }
   }
   async function submit() {
     setBusy(true);
@@ -323,7 +357,7 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
   const airport = journey.tripType === "airport";
   const availableOptions = searchResult?.options || [];
   const activeRoute = catalogue?.routes.find((r) => r.id === journey.routeId);
-  const visualRoute = quote?.previewRoute || searchResult?.previewRoute || quote?.route || searchResult?.route;
+  const visualRoute = roadPreview ? roadPreview.route : quote?.previewRoute || searchResult?.previewRoute || quote?.route || searchResult?.route;
   const packages = journey.vehicle ? activeRoute?.fares[journey.vehicle]?.hourlyPackages || [] : [];
   const hasLocations = Boolean(journey.origin.id && journey.destination.id);
   const categoryOptions = [...(catalogue?.vehicles || []).reduce((options, vehicle) => {
@@ -419,7 +453,7 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
                   {airport && <label><span>Flight number (optional)</span><input maxLength={20} value={journey.flightNumber||""} onChange={e=>change({flightNumber:e.target.value})}/></label>}
                   {journey.tripType === "custom" && <p className="cb-note cb-full">Describe additional stops in special instructions. The preview shows pickup to drop only; our team will review the full route.</p>}
                 </div></details>
-                {catalogue && journey.tripType!=="local" && <details className="cb-route-shortcut"><summary>Choose a listed route <span>Optional</span></summary><label><span>Route shortcut</span><select aria-label="Configured route" value={journey.routeId||""} onChange={e=>{const route=catalogue.routes.find(r=>r.id===e.target.value);if(route){change({origin:route.origin,destination:route.destination,vehicle:journey.vehicle&&route.categories.includes(journey.vehicle)?journey.vehicle:"",packageId:"",durationHours:undefined,pickupAddress:"",dropAddress:""});setJourney(j=>({...j,routeId:route.id}));setPendingLocations({origin:false,destination:false});}else change({routeId:""});}}><option value="">Plan with your own locations</option>{catalogue.routes.filter(r=>r.tripTypes.includes(journey.tripType)).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></details>}
+                {catalogue && catalogue.routes.some(r=>r.tripTypes.includes(journey.tripType)) && journey.tripType!=="local" && <details className="cb-route-shortcut"><summary>Choose a listed route <span>Optional</span></summary><label><span>Route shortcut</span><select aria-label="Configured route" value={journey.routeId||""} onChange={e=>{const route=catalogue.routes.find(r=>r.id===e.target.value);if(route){change({origin:route.origin,destination:route.destination,vehicle:journey.vehicle&&route.categories.includes(journey.vehicle)?journey.vehicle:"",packageId:"",durationHours:undefined,pickupAddress:"",dropAddress:""});setJourney(j=>({...j,routeId:route.id}));setPendingLocations({origin:false,destination:false});}else change({routeId:""});}}><option value="">Plan with your own locations</option>{catalogue.routes.filter(r=>r.tripTypes.includes(journey.tripType)).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></details>}
                 {Object.entries(fieldErrors).map(([field,message])=><p key={field} className="cb-inline-error" role="alert">{message}</p>)}
                 <div className="cb-actions cb-journey-actions"><button type="button" className="cb-btn cb-preview-button" disabled={busy||!catalogue} onClick={()=>{setMapOpen(true);void searchJourney(true);}}><Route size={17}/>{busy?"Checking route...":"Preview route"}</button><button className="cb-btn cb-primary" disabled={busy||!catalogue||!catalogue.enabledTripTypes.includes(journey.tripType)}>{busy?"Checking journey...":"Explore vehicles & fares"}</button></div>
                 <p className="cb-request-note"><ShieldCheck size={15}/> No commitment or payment. Final quote reviewed by our team.</p>
@@ -724,18 +758,22 @@ export function CabBookingFlow({prefill={}}:{prefill?:Record<string,string>}={})
               destination={journey.destination}
               route={visualRoute}
               stops={journey.itinerary?.stops.filter(stop => stop.place.id).map(stop => stop.place)}
-              useMapbox
               focusPlace={selectedLocation}
               onConfirmPin={step === "journey" && journey.tripType !== "local" ? async (target, coordinates) => {
                 const revision = journeyRevision.current;
                 const { place } = await cabApi<{ place: CabJourney["origin"] }>("places", { method: "POST", body: { place: journey[target], ...coordinates } });
                 if (revision !== journeyRevision.current) throw Error("Journey changed during pin confirmation");
-                setSelectedLocation(place); change({ [target]: place });
+                setSelectedLocation(place);
+                const patch = { [target]: place, [target === "origin" ? "pickupAddress" : "dropAddress"]: "" };
+                change(patch);
+                void previewRoad({ ...journey, ...patch });
               } : undefined}
             /> : <div className="cb-map-empty" role="status"><MapPin size={28} aria-hidden="true"/><h3>Your journey, on the map.</h3><p>Choose your pickup and drop locations to see real map points and adjust their pins.</p></div>}
             </div>
             <div className="cb-preview-status" role="status" aria-live="polite">
-              {busy ? "Checking your journey. Road routing may take a moment…" : quote?.previewWarning || searchResult?.previewWarning ? "Some road segments could not be verified. Our team will check the complete route." : visualRoute?.source === "demo" ? "Development route fixture; no live road route is shown." : visualRoute?.geometry.length ? "Road route shown for your selected map locations." : searchResult || quote ? "The road preview is unavailable. Our team will verify the route with your quote." : hasLocations ? "Your selected locations are on the map. Add your travel date, then preview the road route." : "Choose pickup and drop locations to view your journey map."}
+              {(journey.origin.accuracy === "address-needed" || journey.destination.accuracy === "address-needed") && <p>Your adjusted pin is saved. We could not look up its address; confirm the point on the map and add entrance instructions under “Add trip details”.</p>}
+              {roadPreview?.warning && <p>{roadPreview.warning} <button type="button" className="cb-btn" disabled={busy} onClick={() => void previewRoad(journey)}>Retry road preview</button></p>}
+              {busy ? "Checking your journey. Road routing may take a moment…" : quote?.previewWarning || searchResult?.previewWarning ? "Some road segments could not be verified. Our team will check the complete route." : visualRoute?.source === "demo" ? "Development route fixture; no live road route is shown." : visualRoute?.geometry.length ? "Road route shown for your selected map locations." : searchResult || quote ? "The road preview is unavailable. Our team will verify the route with your quote." : hasLocations ? "Your selected locations are on the map. Preview the road route using the button above." : "Choose pickup and drop locations to view your journey map."}
             </div>
             {(quote?.previewWarning || searchResult?.previewWarning) && <p className="cb-note" role="status">{quote?.previewWarning || searchResult?.previewWarning}</p>}
             <div className="cb-route-info">

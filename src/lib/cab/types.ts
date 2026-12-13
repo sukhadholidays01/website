@@ -18,6 +18,14 @@ export interface CabPlace {
   lat: number;
   lon: number;
   airport?: boolean;
+  // Versioned, signed selected-location metadata. Never a raw suggestion list.
+  locationV1?: {
+    provider: "geoapify";
+    customerText: string;
+    confirmed: boolean;
+    resolution: "selected" | "reverse-geocoded" | "address-needed";
+    enrichment?: { label: string; locality: string; district: string; state: string; postcode: string; country: string; countryCode: string };
+  };
   // Search presentation only; the booking schema strips these optional fields.
   name?: string;
   context?: string;
@@ -46,7 +54,7 @@ export interface CabRoute {
   distanceKm: number;
   durationMinutes: number;
   geometry: [number, number][];
-  source: "osrm" | "mapbox" | "demo";
+  source: "osrm" | "mapbox" | "geoapify" | "demo";
   isEstimate?: boolean;
   returnDistanceKm?: number;
   returnDurationMinutes?: number;

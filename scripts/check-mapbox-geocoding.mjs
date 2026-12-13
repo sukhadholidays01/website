@@ -71,7 +71,7 @@ try {
   assert.equal(response.status, 403, 'Pin signing retains same-origin protection');
   response = await api.GET(new Request(process.env.CAB_SITE_ORIGIN + '/api/cab/places?q=Noida&proximity=0,0'), context);
   assert.equal(response.status, 400);
-  for (const status of [401, 403, 429, 500]) { failStatus = status; await assert.rejects(() => adapter.mapboxForward('test'), error => error.status === (status === 429 ? 429 : 503) && !error.message.includes(token)); }
+  for (const status of [401, 403, 429, 500]) { failStatus = status; const isolated = serverModuleLoader()('src/lib/cab/mapbox-geocoding'); await assert.rejects(() => isolated.mapboxForward('test'), error => error.status === (status === 429 ? 429 : 503) && !error.message.includes(token)); }
   failStatus = 0; throwNetwork = true; await assert.rejects(() => adapter.mapboxForward('test'), error => !error.message.includes(token));
   throwNetwork = false; malformed = true; await assert.rejects(() => adapter.mapboxForward('test')); malformed = false;
   for (const key of ['CAB_MAPBOX_TOKEN', 'CAB_MAPBOX_PERMANENT_GEOCODING', 'NEXT_PUBLIC_CAB_MAPBOX_TOKEN', 'CAB_SESSION_SECRET']) {

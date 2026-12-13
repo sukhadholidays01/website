@@ -4,8 +4,10 @@ import { cabPlaces } from "@/data/cabPlaces";
 import type { CabJourney, CabPlace, CabRoute } from "./types";
 import { CabError } from "./security";
 import { createHmac } from "node:crypto";
-import { inIndiaBounds, mapboxForward, mapboxSearchEnabled, requireMapboxGeocoding } from "./mapbox-geocoding";
+import { inIndiaBounds, mapboxForward, mapboxReverse, mapboxSearchEnabled, requireMapboxGeocoding } from "./mapbox-geocoding";
 import { placeSchema } from "./validation";
+import { geocodingProvider } from "./geocoding-provider";
+import { geoapifyForward, geoapifyReverse } from "./geoapify-geocoding";
 
 const placeCache = new Map<string, { until: number; value: CabPlace[] }>();
 const mapSecret = () => process.env.CAB_SESSION_SECRET || "";
@@ -14,7 +16,27 @@ function placeSignature(p: Omit<CabPlace, "id">, scope = "") {
     .update(scope + JSON.stringify([p.label, p.city, p.lat, p.lon, Boolean(p.airport)]))
     .digest("hex");
 }
+function geoSignature(p: Omit<CabPlace, "id">, scope: string) {
+  const m = p.locationV1, e = m?.enrichment;
+  return createHmac("sha256", mapSecret()).update(scope + JSON.stringify([
+    p.label, p.city, p.lat, p.lon, Boolean(p.airport), m?.provider,
+    m?.customerText, m?.confirmed, m?.resolution,
+    e ? [e.label, e.locality, e.district, e.state, e.postcode, e.country, e.countryCode] : null,
+  ])).digest("hex");
+}
+function signGeo(place: Omit<CabPlace, "id">, confirmed = false): CabPlace {
+  const scope = confirmed ? "geoapify-pin-v1-" : "geoapify-v1-";
+  return { ...place, id: scope + geoSignature(place, scope) };
+}
 export function canonicalPlace(place: CabPlace): CabPlace {
+  if (place.id.startsWith("geoapify-v1-") || place.id.startsWith("geoapify-pin-v1-")) {
+    const parsed = placeSchema.parse(place);
+    const scope = parsed.id.startsWith("geoapify-pin-v1-") ? "geoapify-pin-v1-" : "geoapify-v1-";
+    if (!mapSecret() || !parsed.locationV1 || parsed.id !== scope + geoSignature(parsed, scope))
+      throw new CabError("Search for and select this location again.");
+    return parsed;
+  }
+  if (place.locationV1) throw new CabError("Search for and select this location again.");
   const known = cabPlaces.find((p) => p.id === place.id);
   if (known) return known;
   const prefix = place.id.startsWith("mapbox-pin-") ? "mapbox-pin-" : place.id.startsWith("mapbox-") ? "mapbox-" : place.id.startsWith("pin-") ? "pin-" : "osm-";
@@ -33,11 +55,18 @@ export async function lookupCabRoute(journey: CabJourney): Promise<CabRoute> {
     returnDurationMinutes: inbound.durationMinutes,
   };
 }
-export async function searchCabPlaces(query: string, proximity?: { lat: number; lon: number }): Promise<CabPlace[]> {
+export async function searchCabPlaces(query: string, proximity?: { lat: number; lon: number }, mode: "autocomplete" | "search" = "autocomplete"): Promise<CabPlace[]> {
   const local = cabPlaces.filter((p) =>
     `${p.label} ${p.city}`.toLowerCase().includes(query.toLowerCase()),
   );
   const base = process.env.CAB_GEOCODER_URL;
+  const provider = geocodingProvider();
+  if (provider === "geoapify" && query.length >= 3) {
+    if (!mapSecret()) throw new CabError("Address search requires a server session secret.", 503);
+    return (await geoapifyForward(query, proximity, mode)).map(p => signGeo({ ...p,
+      locationV1: { ...p.locationV1!, customerText: query.trim() },
+    }));
+  }
   if (mapboxSearchEnabled() && query.length >= 3) {
     if (!mapSecret()) throw new CabError("Address search requires a server session secret.", 503);
     requireMapboxGeocoding();
@@ -126,8 +155,32 @@ export function confirmCabPin(input: unknown): CabPlace {
   const body = input as { place?: unknown; lat?: unknown; lon?: unknown };
   const base = canonicalPlace(placeSchema.parse(body?.place));
   if (typeof body.lat !== "number" || typeof body.lon !== "number" || !inIndiaBounds(body.lat, body.lon)) throw new CabError("Choose a valid pin within India.");
+  if (base.locationV1 || geocodingProvider() === "geoapify") {
+    return signGeo({ label: `Map pin (${body.lat.toFixed(5)}, ${body.lon.toFixed(5)}) — confirm entrance`, city: "Map-selected location", lat: body.lat, lon: body.lon, airport: Boolean(base.airport),
+      locationV1: { provider: "geoapify", customerText: base.locationV1?.customerText || base.label, confirmed: true, resolution: "address-needed" },
+      featureType: "customer-pin", accuracy: "address-needed",
+    }, true);
+  }
   if (base.id.startsWith("mapbox-")) requireMapboxGeocoding();
   const place = { label: base.label, city: base.city, airport: Boolean(base.airport), lat: body.lat, lon: body.lon };
   const prefix = base.id.startsWith("mapbox-") ? "mapbox-pin-" : "pin-";
   return { ...place, id: prefix + placeSignature(place, prefix), name: base.name, featureType: "customer-pin", accuracy: "customer-adjusted" };
+}
+
+export async function resolveCabPin(input: unknown): Promise<CabPlace> {
+  const pin = confirmCabPin(input);
+  if (geocodingProvider() === "geoapify") {
+    let resolved: Omit<CabPlace, "id"> | undefined;
+    try { resolved = await geoapifyReverse(pin.lat, pin.lon, /[\u0900-\u097f]/u.test(pin.locationV1?.customerText || "") ? "hi" : "en"); } catch { /* Confirmed coordinates survive all provider failures. */ }
+    const place = { label: resolved?.label || pin.label, city: resolved?.city || pin.city, lat: pin.lat, lon: pin.lon, airport: Boolean(pin.airport),
+      locationV1: { provider: "geoapify" as const, customerText: pin.locationV1?.customerText || pin.label, confirmed: true, resolution: resolved ? "reverse-geocoded" as const : "address-needed" as const, ...(resolved?.locationV1?.enrichment ? { enrichment: resolved.locationV1.enrichment } : {}) },
+      featureType: "customer-pin", accuracy: resolved ? "reverse-geocoded" : "address-needed",
+    };
+    return signGeo(place, true);
+  }
+  let resolved: Omit<CabPlace, "id"> | undefined;
+  try { resolved = mapboxSearchEnabled() ? await mapboxReverse(pin.lat, pin.lon) : undefined; } catch { /* Preserve the chosen coordinates when address lookup is unavailable. */ }
+  const place = { label: resolved?.label || `Map pin (${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}) — confirm entrance`, city: resolved?.city || "Map-selected location", airport: Boolean(pin.airport), lat: pin.lat, lon: pin.lon };
+  const prefix = mapboxSearchEnabled() ? "mapbox-pin-" : "pin-";
+  return { ...place, id: prefix + placeSignature(place, prefix), featureType: "customer-pin", accuracy: resolved ? "reverse-geocoded" : "address-needed" };
 }

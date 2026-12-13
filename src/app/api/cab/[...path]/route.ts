@@ -32,8 +32,9 @@ import {
   publicBooking,
   searchCabJourney,
 } from "@/lib/cab/service";
-import { searchCabPlaces, confirmCabPin } from "@/lib/cab/maps";
-import { inIndiaBounds, mapboxSearchEnabled } from "@/lib/cab/mapbox-geocoding";
+import { searchCabPlaces, resolveCabPin } from "@/lib/cab/maps";
+import { inIndiaBounds } from "@/lib/cab/mapbox-geocoding";
+import { externalGeocodingEnabled } from "@/lib/cab/geocoding-provider";
 import { configSchema } from "@/lib/cab/validation";
 import {
   previewManagedRoute,
@@ -181,11 +182,13 @@ async function legacyHandle(request: Request, context: Context) {
     if (route === "session" && method === "DELETE") return adminLogout(request);
     if (route === "places" && method === "POST") {
       await limitRequest(request, "place-pin", 20);
-      return privateJson({ place: confirmCabPin(await readBody(request)) });
+      return privateJson({ place: await resolveCabPin(await readBody(request)) });
     }
     if (route === "places" && method === "GET") {
       const params = new URL(request.url).searchParams;
       const query = (params.get("q") || "").trim();
+      const mode = params.get("mode") || "autocomplete";
+      if (mode !== "autocomplete" && mode !== "search") throw new CabError("Choose a valid address search mode.");
       if (query.length < 2 || query.length > 150)
         throw new CabError("Enter 2–150 characters to search.");
       await limitRequest(request, "places", 20);
@@ -198,8 +201,8 @@ async function legacyHandle(request: Request, context: Context) {
         proximity = { lat, lon };
       }
       return privateJson({
-        places: await searchCabPlaces(query, proximity),
-        externalSearch: mapboxSearchEnabled() || Boolean(process.env.CAB_GEOCODER_URL),
+        places: await searchCabPlaces(query, proximity, mode),
+        externalSearch: externalGeocodingEnabled(),
       });
     }
     if (route === "quote" && method === "POST") {
@@ -328,7 +331,7 @@ async function legacyHandle(request: Request, context: Context) {
                         process.env.CAB_MAPBOX_TOKEN ||
                         process.env.MAP_BOX_ACCESS_TOKEN,
                       ),
-              geocodingConfigured: mapboxSearchEnabled() || Boolean(process.env.CAB_GEOCODER_URL),
+              geocodingConfigured: externalGeocodingEnabled(),
             },
           },
         });

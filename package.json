@@ -16,7 +16,7 @@
     "test:admin-reset": "node scripts/check-admin-reset-isolated.mjs",
     "admin:check-env": "node scripts/check-admin-environment.mjs",
     "dev": "next dev",
-    "build": "next build --webpack",
+    "build": "node scripts/check-cab-release-environment.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -38,7 +38,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.49.0",
     "mysql2": "^3.24.6",
-    "next": "^16.4.3",
+    "next": "16.5.1",
     "nodemailer": "^10.2.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -55,7 +55,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "^16.4.3",
+    "eslint-config-next": "16.5.1",
     "typescript": "^5"
   }
 }
