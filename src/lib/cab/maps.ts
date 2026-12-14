@@ -8,6 +8,7 @@ import { inIndiaBounds, mapboxForward, mapboxReverse, mapboxSearchEnabled, requi
 import { placeSchema } from "./validation";
 import { geocodingProvider } from "./geocoding-provider";
 import { geoapifyForward, geoapifyReverse } from "./geoapify-geocoding";
+import { logGeocodingFailure, type GeocodingOperation } from "./geocoding-diagnostics";
 
 const placeCache = new Map<string, { until: number; value: CabPlace[] }>();
 const mapSecret = () => process.env.CAB_SESSION_SECRET || "";
@@ -24,9 +25,11 @@ function geoSignature(p: Omit<CabPlace, "id">, scope: string) {
     e ? [e.label, e.locality, e.district, e.state, e.postcode, e.country, e.countryCode] : null,
   ])).digest("hex");
 }
-function signGeo(place: Omit<CabPlace, "id">, confirmed = false): CabPlace {
+function signGeo(place: Omit<CabPlace, "id">, confirmed = false, operation: GeocodingOperation = "reverse"): CabPlace {
+  const started = Date.now();
   const scope = confirmed ? "geoapify-pin-v1-" : "geoapify-v1-";
-  return { ...place, id: scope + geoSignature(place, scope) };
+  try { return { ...place, id: scope + geoSignature(place, scope) }; }
+  catch (error) { logGeocodingFailure(operation, "signing_error", started); throw error; }
 }
 export function canonicalPlace(place: CabPlace): CabPlace {
   if (place.id.startsWith("geoapify-v1-") || place.id.startsWith("geoapify-pin-v1-")) {
@@ -62,10 +65,13 @@ export async function searchCabPlaces(query: string, proximity?: { lat: number; 
   const base = process.env.CAB_GEOCODER_URL;
   const provider = geocodingProvider();
   if (provider === "geoapify" && query.length >= 3) {
-    if (!mapSecret()) throw new CabError("Address search requires a server session secret.", 503);
+    if (!mapSecret()) {
+      logGeocodingFailure(mode === "search" ? "forward" : "autocomplete", "signing_error", Date.now());
+      throw new CabError("Address search requires a server session secret.", 503);
+    }
     return (await geoapifyForward(query, proximity, mode)).map(p => signGeo({ ...p,
       locationV1: { ...p.locationV1!, customerText: query.trim() },
-    }));
+    }, false, mode === "search" ? "forward" : "autocomplete"));
   }
   if (mapboxSearchEnabled() && query.length >= 3) {
     if (!mapSecret()) throw new CabError("Address search requires a server session secret.", 503);

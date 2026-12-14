@@ -95,6 +95,8 @@ assert(!readFileSync('src/components/cabs/CabMap.tsx', 'utf8').includes('CAB_GEO
 const env = { CAB_GEOCODING_PROVIDER: 'geoapify', CAB_GEOAPIFY_SERVER_KEY: 'synthetic' };
 assert(!checkCabReleaseEnvironment(env).errors.some(e => e.includes('PERMANENT_GEOCODING')));
 assert(checkCabReleaseEnvironment({ ...env, CAB_GEOAPIFY_SERVER_KEY: '' }).errors.some(e => e.includes('CAB_GEOAPIFY_SERVER_KEY')));
-const releaseEnv = { ...env, NEXT_PUBLIC_CAB_TILE_PROVIDER: 'mapbox', NEXT_PUBLIC_CAB_MAPBOX_TOKEN: 'pk.synthetic', CAB_MAPBOX_TOKEN: 'sk.synthetic', CAB_ROUTING_PROVIDER: 'mapbox', CAB_STORAGE_MODE: 'mysql', CAB_SITE_ORIGIN: 'https://example.invalid', CAB_SESSION_SECRET: 'synthetic-release-secret-at-least32', DB_HOST: 'fixture', DB_NAME: 'fixture', DB_USER: 'fixture', DB_PASSWORD: 'fixture' };
+// Exercise provider independence with format-valid unit inputs; the release gate
+// deliberately rejects the verification markers used by adapter transport tests.
+const releaseEnv = { ...env, CAB_GEOAPIFY_SERVER_KEY: 'unitPrivate', NEXT_PUBLIC_CAB_TILE_PROVIDER: 'mapbox', NEXT_PUBLIC_CAB_MAPBOX_TOKEN: 'pk.unit', CAB_MAPBOX_TOKEN: 'sk.unit', CAB_ROUTING_PROVIDER: 'mapbox', CAB_STORAGE_MODE: 'mysql', CAB_SITE_ORIGIN: 'https://example.invalid', CAB_SESSION_SECRET: 'x'.repeat(40), DB_HOST: 'fixture', DB_NAME: 'fixture', DB_USER: 'fixture', DB_PASSWORD: 'fixture' };
 assert.equal(checkCabReleaseEnvironment(releaseEnv).ready, true, 'Independent Geoapify geocoding + Mapbox tiles/routing does not require Mapbox permanent geocoding');
 console.log('PASS Geoapify synthetic adapter/security tests: three endpoints, en/hi, coordinates, failure statuses, timeout, JSON validation, empty/ambiguous results, coalescing, rate cooldown/retry, missing-key isolation, pin preservation, stale enrichment removal, versioned tamper rejection and all legacy signature scopes. No live provider calls.');

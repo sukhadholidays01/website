@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { CabPlace } from "./types";
 import { CabError } from "./security";
 import { inIndiaBounds } from "./mapbox-geocoding";
+import { logGeocodingFailure, type GeocodingFailure } from "./geocoding-diagnostics";
 
 type Row = Record<string, unknown>;
 type Language = "en" | "hi";
@@ -34,18 +35,27 @@ function normalize(value: unknown): Omit<CabPlace, "id"> | undefined {
   };
 }
 async function request(endpoint: "autocomplete" | "search" | "reverse", params: URLSearchParams) {
-  const key = requireGeoapifyGeocoding();
+  const started = Date.now(), operation = endpoint === "search" ? "forward" : endpoint;
+  let key: string;
+  try { key = requireGeoapifyGeocoding(); }
+  catch (error) { logGeocodingFailure(operation, "missing_key", started); throw error; }
   const keyHash = createHash("sha256").update(key).digest("hex");
   const remaining = Math.ceil(((cooldowns.get(keyHash) || 0) - Date.now()) / 1000);
-  if (remaining > 0) throw new CabError("Address search is busy. Wait a moment and retry.", 429, remaining);
+  if (remaining > 0) {
+    logGeocodingFailure(operation, "rate_limit_cooldown", started);
+    throw new CabError("Address search is busy. Wait a moment and retry.", 429, remaining);
+  }
   params.set("apiKey", key); params.set("format", "json");
   const requestId = createHash("sha256").update(endpoint + params.toString()).digest("hex");
   const existing = inflight.get(requestId);
   if (existing) return existing;
   const task = (async () => {
+    let category: GeocodingFailure = "network_error", providerStatus: number | undefined;
     try {
       const response = await fetch(new URL(`https://api.geoapify.com/v1/geocode/${endpoint}?${params}`), { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      providerStatus = response.status;
       if (!response.ok) {
+        category = "provider_http_error";
         if (response.status === 429) {
           const header = response.headers.get("retry-after") || "";
           const seconds = /^\d+$/.test(header) ? Number(header) : Math.ceil((Date.parse(header) - Date.now()) / 1000);
@@ -57,6 +67,7 @@ async function request(endpoint: "autocomplete" | "search" | "reverse", params: 
         // Never expose provider bodies, credential-bearing URLs or fetch errors.
         throw new CabError("Address search is unavailable. Please retry later.", 503);
       }
+      category = "invalid_response";
       const body: unknown = await response.json();
       if (!body || typeof body !== "object" || !Array.isArray((body as Row).results)) throw new Error("Invalid response");
       const rows = (body as { results: unknown[] }).results;
@@ -64,6 +75,8 @@ async function request(endpoint: "autocomplete" | "search" | "reverse", params: 
       if (rows.length && !places.length) throw new Error("Invalid locations");
       return places;
     } catch (error) {
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) category = "timeout";
+      logGeocodingFailure(operation, category, started, providerStatus);
       if (error instanceof CabError) throw error;
       throw new CabError("Address search is unavailable. Please retry later.", 503);
     }

@@ -24,5 +24,5 @@ assert.equal(check({ ...mapbox, CAB_MAPBOX_TOKEN: '' }).ready, false);
 assert.equal(check({ ...mapbox, CAB_MAPBOX_PERMANENT_GEOCODING: 'false' }).ready, false);
 assert.equal(check({ ...base, CAB_ROUTING_PROVIDER: 'osrm', CAB_OSRM_URL: 'https://router.project-osrm.org' }).ready, false);
 const script = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts.build;
-assert.equal(script, 'node scripts/check-cab-release-environment.mjs && next build --webpack');
+assert.equal(script, 'node scripts/diagnose-cab-build-env.mjs && node scripts/check-cab-release-environment.mjs && next build --webpack');
 console.log('PASS release configuration matrix and fail-fast build command; no live credentials or services used');
